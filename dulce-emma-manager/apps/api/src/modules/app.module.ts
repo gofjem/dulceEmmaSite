@@ -6,9 +6,10 @@ import { TasksController } from './tasks.controller';
 import { TasksService } from './tasks.service';
 import { RemindersModule } from './reminders/reminders.module';
 import { ProductosModule } from './productos/productos.module';
+import { InsumosModule } from './insumos/insumos.module';
 
 @Module({
-  imports: [ScheduleModule.forRoot(), PrismaModule, AuthModule, RemindersModule, ProductosModule],
+  imports: [ScheduleModule.forRoot(), PrismaModule, AuthModule, RemindersModule, ProductosModule, InsumosModule],
   controllers: [TasksController],
   providers: [TasksService],
 })
