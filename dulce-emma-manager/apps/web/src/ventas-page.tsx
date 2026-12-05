@@ -133,7 +133,7 @@ export function VentasPage({ user, onLogout, currentModule, onModuleChange }: { 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 16, marginBottom: 28 }}>
             {[
               { label: 'Ventas totales', value: `$${fmt(totalVentas)}`, sub: `${ventas.length} pedidos` },
-              { label: 'Costo producción', value: `$${fmt(totalCosto)}`, sub: totalCosto > 0 ? `${Math.round(totalCosto / totalVentas * 100)}% del ingreso` : '—' },
+              { label: 'Costo producción', value: `$${fmt(totalCosto)}`, sub: totalVentas > 0 && totalCosto > 0 ? `${Math.round(totalCosto / totalVentas * 100)}% del ingreso` : '—' },
               { label: 'Ganancia estimada', value: `$${fmt(gananciaTotal)}`, sub: totalVentas > 0 ? `Margen ${Math.round(gananciaTotal / totalVentas * 100)}%` : '—', highlight: true },
             ].map(card => (
               <div key={card.label} className="card" style={{ textAlign: 'center', padding: '18px 14px' }}>

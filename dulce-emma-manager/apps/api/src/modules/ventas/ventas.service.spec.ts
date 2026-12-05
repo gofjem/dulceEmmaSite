@@ -36,6 +36,20 @@ describe('VentasService', () => {
     warnSpy.mockRestore();
   });
 
+  it('sync() maps created_at to fecha on imported ventas', async () => {
+    const pedidos = [{ id: 'sup2', productos: [], total: 2000, estado: 'Pendiente', created_at: '2026-03-15T14:00:00Z' }];
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => pedidos }) as any;
+    const prisma = {
+      venta: { findMany: vi.fn().mockResolvedValue([]), create: vi.fn().mockResolvedValue({ id: 'v2' }) },
+    } as any;
+    process.env.SUPABASE_URL = 'http://mock';
+    process.env.SUPABASE_SERVICE_KEY = 'key';
+    await new VentasService(prisma).sync();
+    expect(prisma.venta.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ fecha: new Date('2026-03-15T14:00:00Z') }),
+    }));
+  });
+
   it('sync() skips pedidos already imported', async () => {
     const pedidos = [{ id: 'sup1', productos: [], total: 500, estado: 'Pendiente', created_at: '2026-01-01' }];
     global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => pedidos }) as any;

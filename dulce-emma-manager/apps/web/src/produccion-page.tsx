@@ -56,12 +56,12 @@ export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }
     e.preventDefault(); setBusy(true); setError('');
     try {
       const insumoOverrides = receta
-        .filter(l => overrides[l.insumoId] !== undefined)
-        .map(l => ({ insumoId: l.insumoId, cantidadUsada: Number(overrides[l.insumoId]) || 0 }));
+        .filter(l => overrides[l.insumoId] !== undefined && Number(overrides[l.insumoId]) > 0)
+        .map(l => ({ insumoId: l.insumoId, cantidadUsada: Number(overrides[l.insumoId]) }));
       const body: any = { productoId, cantidad: cantNum, notas };
       if (insumoOverrides.length > 0) body.insumoOverrides = insumoOverrides;
       const r = await apiRequest('/produccion', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      if (!r.ok) { const d = await r.json().catch(() => ({})); setError((d as any).message ?? 'Error al registrar.'); return; }
+      if (!r.ok) { const d = await r.json().catch(() => ({})); const msg = (d as any).message; setError(Array.isArray(msg) ? msg.join(', ') : (msg ?? 'Error al registrar.')); return; }
       setProductoId(''); setCantidad('1'); setNotas(''); setReceta([]); setOverrides({}); await load();
     } catch { setError('No se pudo registrar la producción.'); }
     finally { setBusy(false); }

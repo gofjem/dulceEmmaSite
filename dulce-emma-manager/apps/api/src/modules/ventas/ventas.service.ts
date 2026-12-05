@@ -79,6 +79,7 @@ export class VentasService {
         data: {
           tipo: 'ONLINE',
           supabasePedidoId: String(pedido.id),
+          fecha: pedido.created_at ? new Date(pedido.created_at) : new Date(),
           total: Number(pedido.total) || 0,
           estado: 'PENDIENTE',
           lineas: { createMany: { data: lineas } },
