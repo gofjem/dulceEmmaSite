@@ -5,13 +5,19 @@ import type { ModuleId } from './main';
 
 type Insumo = { id: string; nombre: string; unidad: string; stockActual: number; stockMinimo: number; costoUnitario: number; stockBajo: boolean };
 type Compra = { id: string; insumoId: string; cantidad: number; precioTotal: number; proveedor: string; fecha: string };
+type Producto = { id: string; nombre: string };
+type LineaEdit = { insumoId: string; cantidad: string };
 type User = { displayName: string };
 
 export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: { user: User; onLogout: () => void; currentModule: ModuleId; onModuleChange: (m: ModuleId) => void }) {
   const [insumos, setInsumos] = useState<Insumo[]>([]);
   const [compras, setCompras] = useState<Compra[]>([]);
+  const [productos, setProductos] = useState<Producto[]>([]);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'stock' | 'compras'>('stock');
+  const [tab, setTab] = useState<'stock' | 'compras' | 'recetas'>('stock');
+  const [recetaProductoId, setRecetaProductoId] = useState('');
+  const [recetaLineas, setRecetaLineas] = useState<LineaEdit[]>([]);
+  const [recetaMsg, setRecetaMsg] = useState('');
   const [editId, setEditId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({ nombre: '', unidad: 'g', stockMinimo: '' });
   const [compraInsumoId, setCompraInsumoId] = useState('');
@@ -23,14 +29,37 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
 
   async function load() {
     try {
-      const [ri, rc] = await Promise.all([apiRequest('/insumos'), apiRequest('/compras')]);
-      if (!ri.ok || !rc.ok) throw new Error();
+      const [ri, rc, rp] = await Promise.all([apiRequest('/insumos'), apiRequest('/compras'), apiRequest('/productos')]);
+      if (!ri.ok || !rc.ok || !rp.ok) throw new Error();
       setInsumos(await ri.json());
       setCompras(await rc.json());
+      setProductos(await rp.json());
       setError('');
     } catch { setError('No se pudo cargar insumos. Verifica que el servidor esté activo.'); }
   }
   useEffect(() => { void load(); }, []);
+
+  async function loadReceta(pid: string) {
+    if (!pid) { setRecetaLineas([]); return; }
+    try {
+      const r = await apiRequest(`/recetas/${pid}`);
+      if (!r.ok) { setRecetaLineas([]); return; }
+      const lineas: { insumoId: string; cantidad: number }[] = await r.json();
+      setRecetaLineas(lineas.map(l => ({ insumoId: l.insumoId, cantidad: String(l.cantidad) })));
+    } catch { setRecetaLineas([]); }
+  }
+
+  async function saveReceta(e: FormEvent) {
+    e.preventDefault(); if (!recetaProductoId) return;
+    setBusy(true); setRecetaMsg('');
+    try {
+      const lineas = recetaLineas.filter(l => l.insumoId && Number(l.cantidad) > 0).map(l => ({ insumoId: l.insumoId, cantidad: Number(l.cantidad) }));
+      const r = await apiRequest(`/recetas/${recetaProductoId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lineas }) });
+      if (!r.ok) { const d = await r.json().catch(() => ({})); setRecetaMsg((d as any).message ?? 'Error al guardar.'); return; }
+      setRecetaMsg('Receta guardada.');
+    } catch { setRecetaMsg('Error al guardar.'); }
+    finally { setBusy(false); }
+  }
 
   async function createInsumo(e: FormEvent) {
     e.preventDefault(); setBusy(true);
@@ -109,6 +138,7 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
       <div className="filters" style={{ marginBottom: 20 }}>
         <button className={tab === 'stock' ? 'active' : ''} onClick={() => setTab('stock')}>Stock</button>
         <button className={tab === 'compras' ? 'active' : ''} onClick={() => setTab('compras')}>Registrar compra</button>
+        <button className={tab === 'recetas' ? 'active' : ''} onClick={() => setTab('recetas')}>Recetas</button>
       </div>
 
       {tab === 'stock' && (
@@ -195,6 +225,65 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
                 </article>
               );
             })}
+          </section>
+        </div>
+      )}
+
+      {tab === 'recetas' && (
+        <div className="layout" style={{ gridTemplateColumns: '400px 1fr' }}>
+          <form className="card form" onSubmit={saveReceta}>
+            <h3>Editar receta</h3>
+            <label>Producto
+              <select value={recetaProductoId} onChange={e => { setRecetaProductoId(e.target.value); setRecetaMsg(''); void loadReceta(e.target.value); }} required>
+                <option value="">Selecciona…</option>
+                {productos.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+              </select>
+            </label>
+
+            {recetaProductoId && (
+              <>
+                <p className="eyebrow" style={{ marginTop: 16 }}>INGREDIENTES</p>
+                {recetaLineas.map((linea, i) => (
+                  <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+                    <select style={{ flex: 1, padding: '7px 10px', border: '1px solid #e9dfd6', borderRadius: 7, font: '13px DM Sans,sans-serif' }}
+                      value={linea.insumoId}
+                      onChange={e => setRecetaLineas(ls => ls.map((l, j) => j === i ? { ...l, insumoId: e.target.value } : l))}
+                      required>
+                      <option value="">Insumo…</option>
+                      {insumos.map(ins => <option key={ins.id} value={ins.id}>{ins.nombre} ({ins.unidad})</option>)}
+                    </select>
+                    <input type="number" min="0.001" step="any" placeholder="Cant."
+                      style={{ width: 80, padding: '7px 10px', border: '1px solid #e9dfd6', borderRadius: 7, font: '13px DM Sans,sans-serif' }}
+                      value={linea.cantidad}
+                      onChange={e => setRecetaLineas(ls => ls.map((l, j) => j === i ? { ...l, cantidad: e.target.value } : l))}
+                      required />
+                    <button type="button" className="delete" onClick={() => setRecetaLineas(ls => ls.filter((_, j) => j !== i))}>×</button>
+                  </div>
+                ))}
+                <button type="button" className="secondary" style={{ marginBottom: 12 }}
+                  onClick={() => setRecetaLineas(ls => [...ls, { insumoId: '', cantidad: '' }])}>
+                  + Agregar ingrediente
+                </button>
+                <button className="primary" disabled={busy || recetaLineas.length === 0}>Guardar receta</button>
+                {recetaMsg && <p style={{ marginTop: 8, fontSize: 13, color: recetaMsg.startsWith('Error') ? '#c0392b' : '#5a8a5a' }}>{recetaMsg}</p>}
+              </>
+            )}
+          </form>
+
+          <section className="list">
+            <div className="list-head"><div><p className="eyebrow">REFERENCIA</p><h3>Insumos disponibles</h3></div></div>
+            {insumos.map(ins => (
+              <article key={ins.id} className="task">
+                <div className="task-copy">
+                  <b>{ins.nombre}</b>
+                  <div className="chips">
+                    <span>{ins.unidad}</span>
+                    <span>${fmt(ins.costoUnitario)}/{ins.unidad}</span>
+                    <span className={ins.stockBajo ? 'urgent' : ''}>{fmt(ins.stockActual)} en stock</span>
+                  </div>
+                </div>
+              </article>
+            ))}
           </section>
         </div>
       )}
