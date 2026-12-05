@@ -1,0 +1,211 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TaskStatus {
+  TODO
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  NORMAL
+  HIGH
+}
+
+enum TaskAssignee {
+  YOU
+  WIFE
+}
+
+enum ReminderKind {
+  DAILY_BRIEF
+  DUE_NOON
+  DUE_EVENING
+}
+
+enum DeliveryStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+}
+
+model Task {
+  id          String       @id @default(cuid())
+  title       String       @db.VarChar(160)
+  description String       @default("") @db.VarChar(2000)
+  assignee    TaskAssignee @default(YOU)
+  priority    TaskPriority @default(NORMAL)
+  status      TaskStatus   @default(TODO)
+  dueDate     DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([status, dueDate])
+}
+
+model User {
+  id           String       @id @default(cuid())
+  username     String       @unique @db.VarChar(80)
+  displayName  String       @db.VarChar(100)
+  assignee     TaskAssignee @unique
+  passwordHash String
+  createdAt    DateTime     @default(now())
+  subscriptions PushSubscription[]
+  deliveries   NotificationDelivery[]
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userId    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model NotificationDelivery {
+  id           String         @id @default(cuid())
+  dedupeKey    String         @unique
+  kind         ReminderKind
+  scheduledDate String        @db.VarChar(10)
+  recipientId  String
+  status       DeliveryStatus @default(PENDING)
+  attempts     Int            @default(0)
+  lastAttemptAt DateTime?
+  sentAt       DateTime?
+  createdAt    DateTime       @default(now())
+  recipient    User           @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([status, scheduledDate])
+}
+
+// ─── CATÁLOGO (sincronizado desde Supabase) ──────────────────────────────────
+
+model Producto {
+  id           String   @id @default(cuid())
+  supabaseId   Int      @unique
+  nombre       String   @db.VarChar(200)
+  categoria    String   @db.VarChar(100)
+  precioBase   Int
+  activo       Boolean  @default(true)
+  syncedAt     DateTime @default(now())
+
+  recetaLineas RecetaLinea[]
+  producciones Produccion[]
+  ventaLineas  VentaLinea[]
+}
+
+// ─── INSUMOS ─────────────────────────────────────────────────────────────────
+
+model Insumo {
+  id            String   @id @default(cuid())
+  nombre        String   @db.VarChar(200)
+  unidad        String   @db.VarChar(20)
+  stockActual   Float    @default(0)
+  stockMinimo   Float    @default(0)
+  costoUnitario Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  recetaLineas RecetaLinea[]
+  compras      CompraInsumo[]
+}
+
+// ─── RECETA ──────────────────────────────────────────────────────────────────
+
+model RecetaLinea {
+  id         String  @id @default(cuid())
+  productoId String
+  insumoId   String
+  cantidad   Float
+
+  producto Producto @relation(fields: [productoId], references: [id], onDelete: Cascade)
+  insumo   Insumo   @relation(fields: [insumoId], references: [id], onDelete: Cascade)
+
+  @@unique([productoId, insumoId])
+}
+
+// ─── PRODUCCIÓN ──────────────────────────────────────────────────────────────
+
+model Produccion {
+  id            String   @id @default(cuid())
+  productoId    String
+  cantidad      Int
+  costoTotal    Int
+  costoUnitario Int
+  fecha         DateTime @default(now())
+  notas         String   @default("") @db.VarChar(500)
+
+  producto Producto @relation(fields: [productoId], references: [id])
+
+  @@index([productoId, fecha])
+}
+
+// ─── COMPRAS DE INSUMO ───────────────────────────────────────────────────────
+
+model CompraInsumo {
+  id          String   @id @default(cuid())
+  insumoId    String
+  cantidad    Float
+  precioTotal Int
+  fecha       DateTime @default(now())
+  proveedor   String   @default("") @db.VarChar(200)
+  notas       String   @default("") @db.VarChar(500)
+
+  insumo Insumo @relation(fields: [insumoId], references: [id])
+
+  @@index([insumoId, fecha])
+}
+
+// ─── VENTAS ──────────────────────────────────────────────────────────────────
+
+enum VentaTipo {
+  FISICA
+  ONLINE
+}
+
+enum VentaEstado {
+  PENDIENTE
+  ENTREGADO
+  CANCELADO
+}
+
+model Venta {
+  id               String      @id @default(cuid())
+  tipo             VentaTipo
+  supabasePedidoId String?     @unique
+  fecha            DateTime    @default(now())
+  estado           VentaEstado @default(PENDIENTE)
+  total            Int
+  costoTotal       Int         @default(0)
+  notas            String      @default("") @db.VarChar(500)
+
+  lineas VentaLinea[]
+
+  @@index([fecha, tipo])
+}
+
+model VentaLinea {
+  id             String   @id @default(cuid())
+  ventaId        String
+  productoId     String?
+  nombreProducto String   @db.VarChar(200)
+  cantidad       Int
+  precioUnitario Int
+  costoUnitario  Int      @default(0)
+
+  venta    Venta     @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+  producto Producto? @relation(fields: [productoId], references: [id])
+
+  @@index([ventaId])
+}
