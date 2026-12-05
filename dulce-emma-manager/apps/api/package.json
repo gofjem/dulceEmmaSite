@@ -1,0 +1,37 @@
+{
+  "name": "@dulce-emma/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start:dev": "nest start --watch",
+    "start:prod": "node dist/main",
+    "build": "nest build",
+    "test": "vitest run",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:studio": "prisma studio",
+    "auth:setup": "node dist/auth-setup.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/jwt": "^11.0.1",
+    "@nestjs/platform-express": "^11.1.0",
+    "@nestjs/schedule": "^6.0.1",
+    "@prisma/client": "^6.16.0",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.2",
+    "dotenv": "^16.6.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "web-push": "^3.6.7"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.10",
+    "@types/node": "^22.18.0",
+    "@types/web-push": "^3.6.4",
+    "prisma": "^6.16.0",
+    "typescript": "^5.9.2",
+    "vitest": "^5.1.0"
+  }
+}
