@@ -1,5 +1,4 @@
-import { useEffect, lazy, Suspense } from 'react'
-const Admin = lazy(() => import('./components/Admin'))
+import { useEffect, lazy, Suspense, Component } from 'react'
 import Navbar from './components/Navbar'
 import Hero from './components/Hero'
 import Catalogo from './components/Catalogo'
@@ -11,8 +10,24 @@ import Contacto from './components/Contacto'
 import Footer from './components/Footer'
 import WhatsAppButton from './components/WhatsAppButton'
 
+const Admin = lazy(() => import('./components/Admin'))
+
+class AdminErrorBoundary extends Component {
+  state = { error: null }
+  static getDerivedStateFromError(e) { return { error: e } }
+  render() {
+    if (this.state.error) return (
+      <div className="min-h-screen flex items-center justify-center font-montserrat text-cafe">
+        Error al cargar el panel.{' '}
+        <button onClick={() => window.location.reload()} className="underline ml-1">Recargar</button>
+      </div>
+    )
+    return this.props.children
+  }
+}
+
 export default function App() {
-  if (window.location.pathname === '/admin') return <Suspense fallback={null}><Admin /></Suspense>
+  if (window.location.pathname === '/admin') return <AdminErrorBoundary><Suspense fallback={null}><Admin /></Suspense></AdminErrorBoundary>
 
   // Global scroll reveal
   useEffect(() => {

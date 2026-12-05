@@ -138,10 +138,12 @@ export default function Pedidos() {
               const p = productos.find((prod) => prod.id === Number(sid))
               return p ? p.nombre.replace('Galletas New York ', '') : '?'
             }).join(' + ')
-            return { productoId: null, nombre: `${l.item?.nombre ?? ''} — ${sabores}`, cantidad: Number(l.cantidad), precioUnitario: l.item?.precio ?? 0 }
+            return { productoId: null, comboId: l.productoId, nombre: `${l.item?.nombre ?? ''} — ${sabores}`, cantidad: Number(l.cantidad), precioUnitario: l.item?.precio ?? 0 }
           }
+          const isPromo = String(l.productoId).startsWith('pr-')
           return {
-            productoId: !String(l.productoId).startsWith('pr-') ? Number(l.productoId) : null,
+            productoId: isPromo ? null : Number(l.productoId),
+            promocionId: isPromo ? Number(String(l.productoId).slice(3)) : null,
             nombre: l.variac ? `${l.item?.nombre ?? ''} — ${l.variac.nombre}` : (l.item?.nombre ?? ''),
             cantidad: Number(l.cantidad),
             precioUnitario: l.variac ? l.variac.precio : (l.item?.precio ?? 0),

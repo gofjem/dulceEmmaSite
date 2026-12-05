@@ -9,7 +9,10 @@ function generarNumeroPedido() {
   return `PE-${yy}${mm}-${seq}`
 }
 
-const trim = (s, max) => typeof s === 'string' ? s.trim().slice(0, max) : s
+const trim = (s, max) => typeof s === 'string' ? s.trim().slice(0, max) : null
+
+// ponytail: mirrors COMBOS_GALLETAS in src/data/productos.js
+const COMBO_PRECIOS = { 'combo-clasicas': 6500, 'combo-premium': 7500, 'combo-mix': 7000 }
 
 export default async function handler(req, res) {
   const supabase = getSupabase()
@@ -33,23 +36,37 @@ export default async function handler(req, res) {
     }
     const mensajeValidado = trim(mensaje, 500)
 
-    // Fix 2: recalcular total en servidor — para líneas con productoId verificamos
-    // contra el precio real en BD; combos/promos (productoId null) se confían al cliente
-    const { data: dbProductos } = await supabase
-      .from('productos')
-      .select('id, precio, variaciones')
-      .eq('activo', true)
+    // Fix 2: recalcular total en servidor — validar precios contra BD
+    const [{ data: dbProductos }, { data: dbPromos }] = await Promise.all([
+      supabase.from('productos').select('id, precio, variaciones').eq('activo', true),
+      supabase.from('promociones').select('id, precio').eq('activo', true),
+    ])
     const productMap = Object.fromEntries((dbProductos ?? []).map(p => [p.id, p]))
+    const promoMap   = Object.fromEntries((dbPromos   ?? []).map(p => [p.id, p]))
+
+    // Fix 4: rechazar pedidos con productoId inactivo o inexistente
+    for (const item of (productos ?? [])) {
+      if (item.productoId != null && !productMap[item.productoId]) {
+        return res.status(400).json({ success: false, error: 'Producto no disponible' })
+      }
+    }
 
     const productosValidados = (productos ?? []).map(item => {
-      if (!item.productoId) return item
+      if (item.comboId)     return { ...item, precioUnitario: COMBO_PRECIOS[item.comboId] ?? 0 }
+      if (item.promocionId) return { ...item, precioUnitario: promoMap[item.promocionId]?.precio ?? 0 }
+      if (!item.productoId) return { ...item, precioUnitario: 0 }
       const dbP = productMap[item.productoId]
-      if (!dbP) return item
+      // Fix 1: usar primer precio no-null como fallback (evita $0 en productos sin precio base)
       const preciosValidos = [dbP.precio, ...(dbP.variaciones?.map(v => v.precio) ?? [])]
-      const precioUnitario = preciosValidos.includes(item.precioUnitario) ? item.precioUnitario : dbP.precio
+      const precioFallback = preciosValidos.find(p => p != null) ?? 0
+      const precioUnitario = preciosValidos.includes(item.precioUnitario) ? item.precioUnitario : precioFallback
       return { ...item, precioUnitario }
     })
-    const totalCalculado = productosValidados.reduce((sum, l) => sum + (l.precioUnitario ?? 0) * (l.cantidad ?? 1), 0)
+    // Fix 3: clamp cantidad a ≥ 1 para evitar totales negativos
+    const totalCalculado = productosValidados.reduce(
+      (sum, l) => sum + (l.precioUnitario ?? 0) * Math.max(1, Number(l.cantidad) || 1),
+      0
+    )
 
     const { data, error } = await supabase
       .from('pedidos')
