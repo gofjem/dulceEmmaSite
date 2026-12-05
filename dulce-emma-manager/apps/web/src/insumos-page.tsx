@@ -17,6 +17,7 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
   const [compraInsumoId, setCompraInsumoId] = useState('');
   const [compraForm, setCompraForm] = useState({ cantidad: '', precioTotal: '', proveedor: '', fecha: '' });
   const [busy, setBusy] = useState(false);
+  const [syncMsg, setSyncMsg] = useState('');
   const [showNew, setShowNew] = useState(false);
   const [newForm, setNewForm] = useState({ nombre: '', unidad: 'g', stockMinimo: '' });
 
@@ -89,6 +90,18 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
         <p className="eyebrow">INVENTARIO</p>
         <h2>Insumos &<br /><em>Compras</em></h2>
         {bajos.length > 0 && <p className="error" style={{ marginTop: 10 }}>⚠ Stock bajo: {bajos.map(i => i.nombre).join(', ')}</p>}
+        <div style={{ marginTop: '12px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <button type="button" className="secondary" disabled={busy} onClick={async () => {
+            setSyncMsg(''); setBusy(true);
+            try {
+              const r = await apiRequest('/productos/sync', { method: 'POST' });
+              const d = await r.json().catch(() => ({}));
+              setSyncMsg((d as any).message ?? 'Sincronizado.');
+            } catch { setSyncMsg('Error al sincronizar.'); }
+            finally { setBusy(false); }
+          }}>Sincronizar productos</button>
+          {syncMsg && <span style={{ fontSize: '13px', color: '#8b7d71' }}>{syncMsg}</span>}
+        </div>
       </section>
 
       {error && <p className="error">{error}</p>}
