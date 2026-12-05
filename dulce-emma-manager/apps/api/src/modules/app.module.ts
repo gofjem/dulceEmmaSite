@@ -8,9 +8,10 @@ import { RemindersModule } from './reminders/reminders.module';
 import { ProductosModule } from './productos/productos.module';
 import { InsumosModule } from './insumos/insumos.module';
 import { RecetasModule } from './recetas/recetas.module';
+import { ProduccionModule } from './produccion/produccion.module';
 
 @Module({
-  imports: [ScheduleModule.forRoot(), PrismaModule, AuthModule, RemindersModule, ProductosModule, InsumosModule, RecetasModule],
+  imports: [ScheduleModule.forRoot(), PrismaModule, AuthModule, RemindersModule, ProductosModule, InsumosModule, RecetasModule, ProduccionModule],
   controllers: [TasksController],
   providers: [TasksService],
 })
