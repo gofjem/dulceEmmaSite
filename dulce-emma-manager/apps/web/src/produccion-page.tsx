@@ -18,6 +18,7 @@ export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }
   const [overrides, setOverrides] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [syncMsg, setSyncMsg] = useState('');
 
   async function load() {
     try {
@@ -83,6 +84,19 @@ export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }
       <section className="intro">
         <p className="eyebrow">PRODUCCIÓN</p>
         <h2>Registrar<br /><em>producción</em></h2>
+        <div style={{ marginTop: '12px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <button type="button" className="secondary" onClick={async () => {
+            setSyncMsg(''); setBusy(true);
+            try {
+              const r = await apiRequest('/productos/sync', { method: 'POST' });
+              const d = await r.json().catch(() => ({}));
+              setSyncMsg((d as any).message ?? 'Sincronizado.');
+              await load();
+            } catch { setSyncMsg('Error al sincronizar.'); }
+            finally { setBusy(false); }
+          }} disabled={busy}>Sincronizar productos</button>
+          {syncMsg && <span style={{ fontSize: '13px', color: '#8b7d71' }}>{syncMsg}</span>}
+        </div>
       </section>
 
       {error && <p className="error">{error}</p>}
