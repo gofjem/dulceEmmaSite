@@ -1,0 +1,26 @@
+name: Deploy Manager to Vercel
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'dulce-emma-manager/apps/web/**'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - run: npm ci
+        working-directory: dulce-emma-manager/apps/web
+
+      - run: npx vercel --prod --token=${{ secrets.VERCEL_TOKEN }}
+        working-directory: dulce-emma-manager/apps/web
+        env:
+          VERCEL_ORG_ID: team_m0yDWHN9VfXV8ajFhPzensaS
+          VERCEL_PROJECT_ID: prj_S5H91SszybOcBPf1mFhY3RvCt3Ix
