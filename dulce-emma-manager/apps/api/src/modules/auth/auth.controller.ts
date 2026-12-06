@@ -1,12 +1,10 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, Res, UseGuards } from '@nestjs/common';
-import type { Request, Response } from 'express';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, UseGuards } from '@nestjs/common';
+import type { Request } from 'express';
 import { AuthService } from './auth.service';
 import { AuthGuard, SessionUser } from './auth.guard';
 import { LoginDto } from './auth.dto';
 
 type RequestWithUser = Request & { user: SessionUser };
-const COOKIE = 'de_session';
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 @Controller('auth')
 export class AuthController {
@@ -14,17 +12,9 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  async login(@Body() body: LoginDto, @Res({ passthrough: true }) response: Response) {
+  async login(@Body() body: LoginDto) {
     const { token, user } = await this.auth.login(body.username, body.password);
-    const isProd = process.env.NODE_ENV === 'production';
-    response.cookie(COOKIE, token, {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: isProd ? 'none' : 'lax',
-      path: '/',
-      maxAge: WEEK_MS,
-    });
-    return { user };
+    return { token, user };
   }
 
   @Get('me')
@@ -35,13 +25,5 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
-  logout(@Res({ passthrough: true }) response: Response) {
-    const isProd = process.env.NODE_ENV === 'production';
-    response.clearCookie(COOKIE, {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: isProd ? 'none' : 'lax',
-      path: '/',
-    });
-  }
+  logout() { /* token lives in localStorage — client discards it */ }
 }

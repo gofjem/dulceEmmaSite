@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { apiRequest } from './notifications';
+import { apiRequest, tokenStore } from './notifications';
 import { LoginPage } from './login-page';
 import { TasksPage } from './tasks-page';
 import { InsumosPage } from './insumos-page';
@@ -22,6 +22,7 @@ function App() {
   }, []);
   async function logout() {
     await apiRequest('/auth/logout', { method: 'POST' });
+    tokenStore.clear();
     setUser(null);
   }
   if (!checked) return <main className="login-shell"><p>Cargando Dulce Emma Manager…</p></main>;

@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { apiRequest } from './notifications';
+import { apiRequest, tokenStore } from './notifications';
 
 export function LoginPage({ onLogin }: { onLogin: () => void }) {
   const [error, setError] = useState('');
@@ -14,6 +14,8 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
         body: JSON.stringify({ username: form.get('username'), password: form.get('password') }),
       });
       if (!response.ok) throw new Error(response.status === 401 ? 'Usuario o contraseña incorrectos.' : 'No se pudo iniciar sesión. Revisa que la API esté activa.');
+      const { token } = await response.json() as { token: string };
+      tokenStore.set(token);
       onLogin();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'No se pudo iniciar sesión.');

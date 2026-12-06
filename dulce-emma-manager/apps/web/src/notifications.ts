@@ -72,6 +72,16 @@ export function createPushClient(api: ApiFetch = fetch, browser: BrowserPlatform
   return { enable, disable };
 }
 
+const TOKEN_KEY = 'de_token';
+export const tokenStore = {
+  get: () => localStorage.getItem(TOKEN_KEY),
+  set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
+  clear: () => localStorage.removeItem(TOKEN_KEY),
+};
+
 export async function apiRequest(path: string, init: RequestInit = {}) {
-  return fetch(`${API_URL}${path}`, { ...init, credentials: 'include' });
+  const token = tokenStore.get();
+  const headers = new Headers(init.headers);
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  return fetch(`${API_URL}${path}`, { ...init, headers });
 }

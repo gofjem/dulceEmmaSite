@@ -3,13 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 
 export type Assignee = 'YOU' | 'WIFE';
 export type SessionUser = { id: string; username: string; displayName: string; assignee: Assignee };
-type RequestWithUser = { headers: { cookie?: string }; user?: SessionUser };
-
-function sessionCookie(header: string | undefined) {
-  const value = header?.split(';').map((part) => part.trim()).find((part) => part.startsWith('de_session='));
-  if (!value) return undefined;
-  try { return decodeURIComponent(value.slice('de_session='.length)); } catch { return undefined; }
-}
+type RequestWithUser = { headers: { authorization?: string }; user?: SessionUser };
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -17,7 +11,8 @@ export class AuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<RequestWithUser>();
-    const token = sessionCookie(request.headers.cookie);
+    const header = request.headers.authorization;
+    const token = header?.startsWith('Bearer ') ? header.slice(7) : undefined;
     if (!token) throw new UnauthorizedException('Inicia sesion para continuar.');
 
     try {
