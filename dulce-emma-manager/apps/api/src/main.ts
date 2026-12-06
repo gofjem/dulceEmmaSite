@@ -9,8 +9,13 @@ async function bootstrap() {
     throw new Error('SESSION_SECRET is required in production.');
   }
   const app = await NestFactory.create(AppModule);
-  const origins = (process.env.WEB_ORIGIN ?? 'http://localhost:5173').split(',').map((origin) => origin.trim());
-  app.enableCors({ origin: origins, credentials: true });
+  const allowedOrigins = (process.env.WEB_ORIGIN ?? 'http://localhost:5173')
+    .split(',')
+    .map((o) => o.trim().replace(/^["']+|["']+$/g, ''));
+  app.enableCors({
+    origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin)),
+    credentials: true,
+  });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   const httpAdapter = app.getHttpAdapter();
   httpAdapter.get('/health', (_req: unknown, res: { json: (o: object) => void }) => res.json({ ok: true }));
