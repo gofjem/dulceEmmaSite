@@ -27,25 +27,32 @@ export function VentasPage({ user, onLogout, currentModule, onModuleChange }: { 
   const [desde, setDesde] = useState('');
   const [hasta, setHasta] = useState('');
 
+  async function loadProductos() {
+    try {
+      await apiRequest('/productos/sync', { method: 'POST' });
+      const rp = await apiRequest('/productos');
+      if (rp.ok) setProductos(await rp.json());
+    } catch { /* non-critical — select seguirá vacío pero la venta puede registrarse */ }
+  }
+
   async function load() {
     const qs = new URLSearchParams();
     if (desde) qs.set('desde', desde);
     if (hasta) qs.set('hasta', hasta);
     const q = qs.toString() ? `?${qs}` : '';
     try {
-      const [rv, rr, rp] = await Promise.all([
+      const [rv, rr] = await Promise.all([
         apiRequest(`/ventas${q}`),
         apiRequest(`/ventas/resumen${q}`),
-        apiRequest('/productos'),
       ]);
-      if (!rv.ok || !rr.ok || !rp.ok) throw new Error();
+      if (!rv.ok || !rr.ok) throw new Error();
       setVentas(await rv.json());
       setResumen(await rr.json());
-      setProductos(await rp.json());
       setError('');
     } catch { setError('No se pudo cargar ventas. Verifica que el servidor esté activo.'); }
   }
 
+  useEffect(() => { void loadProductos(); }, []);
   useEffect(() => { void load(); }, [desde, hasta]);
 
   async function sync() {
