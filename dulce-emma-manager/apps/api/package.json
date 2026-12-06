@@ -7,13 +7,13 @@
   },
   "scripts": {
     "start:dev": "nest start --watch",
-    "start:prod": "node dist/main",
+    "start:prod": "node dist/src/main",
     "build": "nest build",
     "test": "vitest run",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
-    "auth:setup": "node dist/auth-setup.js"
+    "auth:setup": "node dist/src/auth-setup.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",
