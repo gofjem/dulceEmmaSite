@@ -8,19 +8,18 @@ async function bootstrap() {
   if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     throw new Error('SESSION_SECRET is required in production.');
   }
-  const rawWebOrigin = process.env.WEB_ORIGIN ?? '';
-  console.log('[cors] WEB_ORIGIN raw:', JSON.stringify(rawWebOrigin));
-  const allowedOrigins = (rawWebOrigin || 'http://localhost:5173')
+  const extraOrigins = (process.env.WEB_ORIGIN ?? '')
     .split(',')
-    .map((o) => o.trim().replace(/^["']+|["']+$/g, ''));
-  console.log('[cors] allowedOrigins:', JSON.stringify(allowedOrigins));
+    .map((o) => o.trim().replace(/^["']+|["']+$/g, ''))
+    .filter(Boolean);
+  const allowedOrigins = new Set([
+    'http://localhost:5173',
+    'https://dulce-emma-manager.vercel.app',
+    ...extraOrigins,
+  ]);
   const app = await NestFactory.create(AppModule);
   app.enableCors({
-    origin: (origin, callback) => {
-      const allowed = !origin || allowedOrigins.includes(origin);
-      console.log('[cors] check origin:', JSON.stringify(origin), '→', allowed);
-      callback(null, allowed);
-    },
+    origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)),
     credentials: true,
   });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
