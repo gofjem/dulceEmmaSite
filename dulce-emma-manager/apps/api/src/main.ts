@@ -8,12 +8,19 @@ async function bootstrap() {
   if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     throw new Error('SESSION_SECRET is required in production.');
   }
-  const app = await NestFactory.create(AppModule);
-  const allowedOrigins = (process.env.WEB_ORIGIN ?? 'http://localhost:5173')
+  const rawWebOrigin = process.env.WEB_ORIGIN ?? '';
+  console.log('[cors] WEB_ORIGIN raw:', JSON.stringify(rawWebOrigin));
+  const allowedOrigins = (rawWebOrigin || 'http://localhost:5173')
     .split(',')
     .map((o) => o.trim().replace(/^["']+|["']+$/g, ''));
+  console.log('[cors] allowedOrigins:', JSON.stringify(allowedOrigins));
+  const app = await NestFactory.create(AppModule);
   app.enableCors({
-    origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin)),
+    origin: (origin, callback) => {
+      const allowed = !origin || allowedOrigins.includes(origin);
+      console.log('[cors] check origin:', JSON.stringify(origin), '→', allowed);
+      callback(null, allowed);
+    },
     credentials: true,
   });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
