@@ -83,7 +83,8 @@ export async function apiRequest(path: string, init: RequestInit = {}) {
   const token = tokenStore.get();
   const headers = new Headers(init.headers);
   if (token) headers.set('Authorization', `Bearer ${token}`);
-  const response = await fetch(`${API_URL}${path}`, { ...init, headers });
+  const url = path.startsWith('http') ? path : `${API_URL}${path}`;
+  const response = await fetch(url, { ...init, headers });
   if (response.status === 401 && token) {
     tokenStore.clear();
     window.location.reload();
