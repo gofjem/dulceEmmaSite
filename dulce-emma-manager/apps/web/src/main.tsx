@@ -18,12 +18,13 @@ function App() {
   useEffect(() => {
     void apiRequest('/auth/me').then(async (response) => {
       if (response.ok) setUser((await response.json()).user as User);
+      else tokenStore.clear();
     }).catch(() => undefined).finally(() => setChecked(true));
   }, []);
-  async function logout() {
-    await apiRequest('/auth/logout', { method: 'POST' });
+  function logout() {
     tokenStore.clear();
     setUser(null);
+    void apiRequest('/auth/logout', { method: 'POST' }).catch(() => undefined);
   }
   if (!checked) return <main className="login-shell"><p>Cargando Dulce Emma Manager…</p></main>;
   if (!user) return <LoginPage onLogin={() => { void apiRequest('/auth/me').then(async (r) => { if (r.ok) setUser((await r.json()).user as User); }); }}/>;

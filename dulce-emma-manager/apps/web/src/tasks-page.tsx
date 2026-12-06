@@ -5,7 +5,7 @@ import type { ModuleId } from './main';
 type Task = { id: string; title: string; description: string; assignee: 'YOU'|'WIFE'; priority: 'LOW'|'NORMAL'|'HIGH'; status: 'TODO'|'DONE'; dueDate: string|null };
 type User = { displayName: string; assignee: 'YOU'|'WIFE' };
 const label = (value: string) => ({YOU:'Tú',WIFE:'Tu esposa',LOW:'Baja',NORMAL:'Normal',HIGH:'Alta'}[value] ?? value);
-const push = createPushClient();
+const push = createPushClient(apiRequest);
 
 export function ModuleNav({ currentModule, onModuleChange }: { currentModule: ModuleId; onModuleChange: (m: ModuleId) => void }) {
   const modules: { id: ModuleId; label: string }[] = [

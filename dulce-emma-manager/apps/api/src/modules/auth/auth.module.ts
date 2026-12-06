@@ -4,11 +4,9 @@ import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
 import { AuthService } from './auth.service';
 
-const localOnlySecret = 'dulce-emma-local-session-secret-change-before-deploy';
-
 @Module({
   imports: [JwtModule.register({
-    secret: process.env.SESSION_SECRET ?? localOnlySecret,
+    secret: process.env.SESSION_SECRET,
     signOptions: { expiresIn: 60 * 60 * 24 * 7 },
   })],
   controllers: [AuthController],
