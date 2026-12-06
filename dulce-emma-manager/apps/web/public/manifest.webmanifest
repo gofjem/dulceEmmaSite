@@ -1,0 +1,11 @@
+{
+  "name": "Dulce Emma Manager",
+  "short_name": "Dulce Emma",
+  "description": "Tablero compartido de tareas de Dulce Emma",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fffaf5",
+  "theme_color": "#fffaf5",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
