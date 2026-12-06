@@ -12,6 +12,12 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
+  @Post('setup')
+  @HttpCode(HttpStatus.CREATED)
+  setup(@Body() body: { users: Array<{ displayName: string; username: string; password: string; assignee: 'YOU' | 'WIFE' }> }) {
+    return this.auth.setup(body.users);
+  }
+
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(@Body() body: LoginDto, @Res({ passthrough: true }) response: Response) {
