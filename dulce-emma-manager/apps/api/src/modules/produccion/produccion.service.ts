@@ -71,6 +71,12 @@ export class ProduccionService {
   }
 
   async createRelleno(dto: ProducirRellenoDto) {
+    const relleno = await this.prisma.insumo.findUnique({
+      where: { id: dto.rellenoId },
+      select: { rendimiento: true },
+    });
+    const rendimiento = relleno?.rendimiento ?? 1;
+
     const lineas = await this.prisma.recetaRelleno.findMany({
       where: { rellenoId: dto.rellenoId },
       include: { insumo: { select: { stockActual: true, costoUnitario: true } } },
@@ -78,7 +84,7 @@ export class ProduccionService {
 
     const consumos = lineas.map((l) => ({
       insumoId: l.insumoId,
-      consumo: l.cantidad * dto.cantidad,
+      consumo: l.cantidad * (dto.cantidad / rendimiento),
       costoUnitario: l.insumo.costoUnitario,
       stockActual: l.insumo.stockActual,
     }));

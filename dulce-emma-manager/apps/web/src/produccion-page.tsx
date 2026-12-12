@@ -31,6 +31,7 @@ export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }
   const [cantidadRelleno, setCantidadRelleno] = useState('');
   const [notasRelleno, setNotasRelleno] = useState('');
   const [errorRelleno, setErrorRelleno] = useState('');
+  const [rendimientoRelleno, setRendimientoRelleno] = useState(1);
 
   async function load() {
     try {
@@ -46,12 +47,14 @@ export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }
   }
 
   async function loadRecetaRelleno(rid: string) {
-    if (!rid) { setRecetaRelleno([]); return; }
+    if (!rid) { setRecetaRelleno([]); setRendimientoRelleno(1); return; }
     try {
       const r = await apiRequest(`/recetas/relleno/${rid}`);
       if (!r.ok) throw new Error();
-      setRecetaRelleno(await r.json());
-    } catch { setRecetaRelleno([]); }
+      const data: { lineas: RecetaRellenoLinea[]; rendimiento: number } = await r.json();
+      setRecetaRelleno(data.lineas);
+      setRendimientoRelleno(data.rendimiento);
+    } catch { setRecetaRelleno([]); setRendimientoRelleno(1); }
   }
 
   async function loadReceta(pid: string) {
@@ -156,27 +159,39 @@ export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }
 
             {recetaRelleno.length > 0 && (
               <div style={{ margin: '14px 0 10px' }}>
-                <p className="eyebrow" style={{ marginBottom: 8 }}>INSUMOS A CONSUMIR</p>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                  <thead><tr style={{ color: '#a45c43' }}><th style={{ textAlign: 'left', paddingBottom: 6 }}>Insumo</th><th style={{ textAlign: 'right', paddingBottom: 6 }}>Cantidad</th><th style={{ textAlign: 'right', paddingBottom: 6 }}>Costo</th></tr></thead>
-                  <tbody>
-                    {recetaRelleno.map(l => {
-                      const cant = Number(cantidadRelleno) || 0;
-                      const consumo = l.cantidad * cant;
-                      return (
-                        <tr key={l.insumoId} style={{ borderTop: '1px solid #f0e8e0' }}>
-                          <td style={{ padding: '7px 0', color: '#302820' }}>{l.insumo.nombre}</td>
-                          <td style={{ textAlign: 'right', padding: '4px 0 4px 8px', color: '#302820' }}>{fmt(consumo)} {l.insumo.unidad}</td>
-                          <td style={{ textAlign: 'right', color: '#302820', paddingLeft: 10 }}>${fmt(l.insumo.costoUnitario * consumo)}</td>
-                        </tr>
-                      );
-                    })}
-                    <tr style={{ borderTop: '2px solid #e8d9cc', fontWeight: 700 }}>
-                      <td colSpan={2} style={{ padding: '8px 0', fontSize: 12 }}>Costo estimado</td>
-                      <td style={{ textAlign: 'right', color: '#a75940' }}>${fmt(recetaRelleno.reduce((s, l) => s + l.insumo.costoUnitario * l.cantidad * (Number(cantidadRelleno) || 0), 0))}</td>
-                    </tr>
-                  </tbody>
-                </table>
+                <p className="eyebrow" style={{ marginBottom: 4 }}>INSUMOS A CONSUMIR</p>
+                {(() => {
+                  const cant = Number(cantidadRelleno) || 0;
+                  const tandas = rendimientoRelleno > 0 ? cant / rendimientoRelleno : 0;
+                  const costoTotal = recetaRelleno.reduce((s, l) => s + l.insumo.costoUnitario * l.cantidad * tandas, 0);
+                  return (
+                    <>
+                      <p style={{ fontSize: 11, color: '#85796d', margin: '0 0 10px' }}>
+                        Receta rinde {rendimientoRelleno} unidades por tanda
+                        {cant > 0 && <> · <b style={{ color: '#a75940' }}>{tandas % 1 === 0 ? tandas : tandas.toFixed(2)} tanda{tandas !== 1 ? 's' : ''}</b></>}
+                      </p>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                        <thead><tr style={{ color: '#a45c43' }}><th style={{ textAlign: 'left', paddingBottom: 6 }}>Insumo</th><th style={{ textAlign: 'right', paddingBottom: 6 }}>Cantidad</th><th style={{ textAlign: 'right', paddingBottom: 6 }}>Costo</th></tr></thead>
+                        <tbody>
+                          {recetaRelleno.map(l => {
+                            const consumo = l.cantidad * tandas;
+                            return (
+                              <tr key={l.insumoId} style={{ borderTop: '1px solid #f0e8e0' }}>
+                                <td style={{ padding: '7px 0', color: '#302820' }}>{l.insumo.nombre}</td>
+                                <td style={{ textAlign: 'right', padding: '4px 0 4px 8px', color: '#302820' }}>{fmt(consumo)} {l.insumo.unidad}</td>
+                                <td style={{ textAlign: 'right', color: '#302820', paddingLeft: 10 }}>${fmt(l.insumo.costoUnitario * consumo)}</td>
+                              </tr>
+                            );
+                          })}
+                          <tr style={{ borderTop: '2px solid #e8d9cc', fontWeight: 700 }}>
+                            <td colSpan={2} style={{ padding: '8px 0', fontSize: 12 }}>Costo estimado</td>
+                            <td style={{ textAlign: 'right', color: '#a75940' }}>${fmt(costoTotal)}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </>
+                  );
+                })()}
               </div>
             )}
             {recetaRelleno.length === 0 && rellenoId && <p style={{ fontSize: 12, color: '#85796d', margin: '10px 0' }}>Este relleno no tiene receta. Se incrementará el stock sin descontar insumos.</p>}
