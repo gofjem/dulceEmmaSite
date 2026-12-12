@@ -3,7 +3,7 @@ import { apiRequest } from './notifications';
 import { ModuleNav } from './tasks-page';
 import type { ModuleId } from './main';
 
-type Insumo = { id: string; nombre: string; unidad: string; stockActual: number; stockMinimo: number; costoUnitario: number; stockBajo: boolean };
+type Insumo = { id: string; nombre: string; unidad: string; stockActual: number; stockMinimo: number; costoUnitario: number; stockBajo: boolean; esRelleno: boolean };
 type Compra = { id: string; insumoId: string; cantidad: number; precioTotal: number; proveedor: string; fecha: string };
 type Producto = { id: string; nombre: string };
 type LineaEdit = { insumoId: string; cantidad: string };
@@ -15,8 +15,12 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<'stock' | 'compras' | 'recetas'>('stock');
+  const [recetaTipo, setRecetaTipo] = useState<'producto' | 'relleno'>('producto');
   const [recetaProductoId, setRecetaProductoId] = useState('');
   const [recetaLineas, setRecetaLineas] = useState<LineaEdit[]>([]);
+  const [recetaRellenoId, setRecetaRellenoId] = useState('');
+  const [recetaRellenoLineas, setRecetaRellenoLineas] = useState<LineaEdit[]>([]);
+  const [recetaRellenoMsg, setRecetaRellenoMsg] = useState('');
   const [recetaMsg, setRecetaMsg] = useState('');
   const [editId, setEditId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({ nombre: '', unidad: 'g', stockMinimo: '' });
@@ -25,7 +29,7 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
   const [busy, setBusy] = useState(false);
   const [syncMsg, setSyncMsg] = useState('');
   const [showNew, setShowNew] = useState(false);
-  const [newForm, setNewForm] = useState({ nombre: '', unidad: 'g', stockMinimo: '' });
+  const [newForm, setNewForm] = useState({ nombre: '', unidad: 'g', stockMinimo: '', esRelleno: false });
 
   async function load() {
     try {
@@ -61,12 +65,34 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
     finally { setBusy(false); }
   }
 
+  async function loadRecetaRelleno(rid: string) {
+    if (!rid) { setRecetaRellenoLineas([]); return; }
+    try {
+      const r = await apiRequest(`/recetas/relleno/${rid}`);
+      if (!r.ok) { setRecetaRellenoLineas([]); return; }
+      const lineas: { insumoId: string; cantidad: number }[] = await r.json();
+      setRecetaRellenoLineas(lineas.map(l => ({ insumoId: l.insumoId, cantidad: String(l.cantidad) })));
+    } catch { setRecetaRellenoLineas([]); }
+  }
+
+  async function saveRecetaRelleno(e: FormEvent) {
+    e.preventDefault(); if (!recetaRellenoId) return;
+    setBusy(true); setRecetaRellenoMsg('');
+    try {
+      const lineas = recetaRellenoLineas.filter(l => l.insumoId && Number(l.cantidad) > 0).map(l => ({ insumoId: l.insumoId, cantidad: Number(l.cantidad) }));
+      const r = await apiRequest(`/recetas/relleno/${recetaRellenoId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lineas }) });
+      if (!r.ok) { const d = await r.json().catch(() => ({})); setRecetaRellenoMsg((d as any).message ?? 'Error al guardar.'); return; }
+      setRecetaRellenoMsg('Receta guardada.');
+    } catch { setRecetaRellenoMsg('Error al guardar.'); }
+    finally { setBusy(false); }
+  }
+
   async function createInsumo(e: FormEvent) {
     e.preventDefault(); setBusy(true);
     try {
-      const r = await apiRequest('/insumos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre: newForm.nombre, unidad: newForm.unidad, stockMinimo: Number(newForm.stockMinimo) || 0 }) });
+      const r = await apiRequest('/insumos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre: newForm.nombre, unidad: newForm.unidad, stockMinimo: Number(newForm.stockMinimo) || 0, esRelleno: newForm.esRelleno }) });
       if (!r.ok) throw new Error();
-      setShowNew(false); setNewForm({ nombre: '', unidad: 'g', stockMinimo: '' }); await load();
+      setShowNew(false); setNewForm({ nombre: '', unidad: 'g', stockMinimo: '', esRelleno: false }); await load();
     } catch { setError('No se pudo crear el insumo.'); }
     finally { setBusy(false); }
   }
@@ -101,6 +127,8 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
     finally { setBusy(false); }
   }
 
+  const baseInsumos = insumos.filter(i => !i.esRelleno);
+  const rellenos = insumos.filter(i => i.esRelleno);
   const bajos = insumos.filter(i => i.stockBajo);
   const fmt = (n: number) => new Intl.NumberFormat('es-CL').format(n);
 
@@ -154,11 +182,43 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
                 <label>Unidad<input value={newForm.unidad} onChange={e => setNewForm(f => ({ ...f, unidad: e.target.value }))} required maxLength={20} /></label>
                 <label>Stock mínimo<input type="number" min="0" step="any" value={newForm.stockMinimo} onChange={e => setNewForm(f => ({ ...f, stockMinimo: e.target.value }))} /></label>
               </div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <input type="checkbox" checked={newForm.esRelleno} onChange={e => setNewForm(f => ({ ...f, esRelleno: e.target.checked }))} />
+                Es relleno (se fabrica internamente)
+              </label>
               <button className="primary" disabled={busy}>Crear</button>
             </form>
           )}
-          {insumos.length === 0 && !error && <div className="empty"><span>📦</span><b>Sin insumos</b><p>Agrega un insumo para empezar.</p></div>}
-          {insumos.map(ins => (
+          {rellenos.length > 0 && <p className="eyebrow" style={{ margin: '8px 0 6px' }}>RELLENOS</p>}
+          {rellenos.map(ins => (
+            <article key={ins.id} className="task" style={{ alignItems: 'center' }}>
+              {editId === ins.id ? (
+                <form style={{ flex: 1, display: 'flex', flexWrap: 'wrap', gap: 8 }} onSubmit={saveEdit}>
+                  <input style={{ flex: '1 1 140px', padding: '7px 10px', border: '1px solid #e9dfd6', borderRadius: 7, font: '13px DM Sans,sans-serif' }} value={editForm.nombre} onChange={e => setEditForm(f => ({ ...f, nombre: e.target.value }))} required />
+                  <input style={{ width: 60, padding: '7px 10px', border: '1px solid #e9dfd6', borderRadius: 7, font: '13px DM Sans,sans-serif' }} value={editForm.unidad} onChange={e => setEditForm(f => ({ ...f, unidad: e.target.value }))} />
+                  <input type="number" style={{ width: 90, padding: '7px 10px', border: '1px solid #e9dfd6', borderRadius: 7, font: '13px DM Sans,sans-serif' }} placeholder="Mín" value={editForm.stockMinimo} onChange={e => setEditForm(f => ({ ...f, stockMinimo: e.target.value }))} />
+                  <button className="secondary" type="submit" disabled={busy}>Guardar</button>
+                  <button className="text-button" type="button" onClick={() => setEditId(null)}>Cancelar</button>
+                </form>
+              ) : (
+                <>
+                  <div className="task-copy" style={{ flex: 1 }}>
+                    <b>{ins.nombre} <span style={{ fontSize: 11, background: '#f3e9e0', color: '#a75940', borderRadius: 4, padding: '1px 6px' }}>Relleno</span></b>
+                    <div className="chips">
+                      <span className={ins.stockBajo ? 'urgent' : ''}>{fmt(ins.stockActual)} {ins.unidad} {ins.stockBajo ? '⚠ bajo' : ''}</span>
+                      <span>Mín: {fmt(ins.stockMinimo)} {ins.unidad}</span>
+                      <span>Costo: ${fmt(ins.costoUnitario)}/{ins.unidad}</span>
+                    </div>
+                  </div>
+                  <button className="secondary" style={{ marginRight: 6 }} onClick={() => { setEditId(ins.id); setEditForm({ nombre: ins.nombre, unidad: ins.unidad, stockMinimo: String(ins.stockMinimo) }); }}>Editar</button>
+                  <button className="delete" onClick={() => void deleteInsumo(ins.id)}>×</button>
+                </>
+              )}
+            </article>
+          ))}
+          {rellenos.length > 0 && <p className="eyebrow" style={{ margin: '16px 0 6px' }}>INSUMOS BASE</p>}
+          {baseInsumos.length === 0 && rellenos.length === 0 && !error && <div className="empty"><span>📦</span><b>Sin insumos</b><p>Agrega un insumo para empezar.</p></div>}
+          {baseInsumos.map(ins => (
             <article key={ins.id} className="task" style={{ alignItems: 'center' }}>
               {editId === ins.id ? (
                 <form style={{ flex: 1, display: 'flex', flexWrap: 'wrap', gap: 8 }} onSubmit={saveEdit}>
@@ -231,6 +291,52 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
 
       {tab === 'recetas' && (
         <div className="layout" style={{ gridTemplateColumns: '400px 1fr' }}>
+          <div>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+            <button type="button" className={recetaTipo === 'producto' ? 'active' : 'secondary'} style={{ flex: 1 }} onClick={() => setRecetaTipo('producto')}>Para producto</button>
+            <button type="button" className={recetaTipo === 'relleno' ? 'active' : 'secondary'} style={{ flex: 1 }} onClick={() => setRecetaTipo('relleno')}>Para relleno</button>
+          </div>
+          {recetaTipo === 'relleno' && (
+            <form className="card form" style={{ marginBottom: 16 }} onSubmit={saveRecetaRelleno}>
+              <h3>Receta de relleno</h3>
+              <label>Relleno
+                <select value={recetaRellenoId} onChange={e => { setRecetaRellenoId(e.target.value); setRecetaRellenoMsg(''); void loadRecetaRelleno(e.target.value); }} required>
+                  <option value="">Selecciona…</option>
+                  {rellenos.map(r => <option key={r.id} value={r.id}>{r.nombre} ({r.unidad})</option>)}
+                </select>
+              </label>
+              {recetaRellenoId && (
+                <>
+                  <p className="eyebrow" style={{ marginTop: 16 }}>INGREDIENTES</p>
+                  {recetaRellenoLineas.map((linea, i) => (
+                    <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+                      <select style={{ flex: 1, padding: '7px 10px', border: '1px solid #e9dfd6', borderRadius: 7, font: '13px DM Sans,sans-serif' }}
+                        value={linea.insumoId}
+                        onChange={e => setRecetaRellenoLineas(ls => ls.map((l, j) => j === i ? { ...l, insumoId: e.target.value } : l))}
+                        required>
+                        <option value="">Insumo…</option>
+                        {baseInsumos.map(ins => <option key={ins.id} value={ins.id}>{ins.nombre} ({ins.unidad})</option>)}
+                      </select>
+                      <input type="number" min="0.001" step="any" placeholder="Cant."
+                        style={{ width: 80, padding: '7px 10px', border: '1px solid #e9dfd6', borderRadius: 7, font: '13px DM Sans,sans-serif' }}
+                        value={linea.cantidad}
+                        onChange={e => setRecetaRellenoLineas(ls => ls.map((l, j) => j === i ? { ...l, cantidad: e.target.value } : l))}
+                        required />
+                      <button type="button" className="delete" onClick={() => setRecetaRellenoLineas(ls => ls.filter((_, j) => j !== i))}>×</button>
+                    </div>
+                  ))}
+                  <button type="button" className="secondary" style={{ marginBottom: 12 }}
+                    onClick={() => setRecetaRellenoLineas(ls => [...ls, { insumoId: '', cantidad: '' }])}>
+                    + Agregar ingrediente
+                  </button>
+                  <button className="primary" disabled={busy || recetaRellenoLineas.length === 0}>Guardar receta</button>
+                  {recetaRellenoMsg && <p style={{ marginTop: 8, fontSize: 13, color: recetaRellenoMsg.startsWith('Error') ? '#c0392b' : '#5a8a5a' }}>{recetaRellenoMsg}</p>}
+                </>
+              )}
+              {rellenos.length === 0 && <p style={{ fontSize: 12, color: '#85796d' }}>No hay rellenos. Créalos primero en la pestaña Stock.</p>}
+            </form>
+          )}
+          {recetaTipo === 'producto' && (
           <form className="card form" onSubmit={saveReceta}>
             <h3>Editar receta</h3>
             <label>Producto
@@ -269,13 +375,15 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
               </>
             )}
           </form>
+          )}
+          </div>
 
           <section className="list">
             <div className="list-head"><div><p className="eyebrow">REFERENCIA</p><h3>Insumos disponibles</h3></div></div>
             {insumos.map(ins => (
               <article key={ins.id} className="task">
                 <div className="task-copy">
-                  <b>{ins.nombre}</b>
+                  <b>{ins.nombre} {ins.esRelleno && <span style={{ fontSize: 11, background: '#f3e9e0', color: '#a75940', borderRadius: 4, padding: '1px 6px' }}>Relleno</span>}</b>
                   <div className="chips">
                     <span>{ins.unidad}</span>
                     <span>${fmt(ins.costoUnitario)}/{ins.unidad}</span>

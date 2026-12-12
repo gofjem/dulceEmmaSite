@@ -16,3 +16,9 @@ export class CreateProduccionDto {
   @Type(() => InsumoOverrideDto)
   insumoOverrides?: InsumoOverrideDto[];
 }
+
+export class ProducirRellenoDto {
+  @IsString() @MinLength(1) rellenoId!: string;
+  @IsNumber() @Min(0.001) cantidad!: number;
+  @IsOptional() @IsString() @MaxLength(500) notas?: string;
+}

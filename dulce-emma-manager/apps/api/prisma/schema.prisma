@@ -114,11 +114,41 @@ model Insumo {
   stockActual   Float    @default(0)
   stockMinimo   Float    @default(0)
   costoUnitario Int      @default(0)
+  esRelleno     Boolean  @default(false)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  recetaLineas RecetaLinea[]
-  compras      CompraInsumo[]
+  recetaLineas        RecetaLinea[]
+  compras             CompraInsumo[]
+  recetaComoRelleno   RecetaRelleno[]    @relation("RecetaRellenoRelleno")
+  usadoEnRellenos     RecetaRelleno[]    @relation("RecetaRellenoInsumo")
+  produccionesRelleno ProduccionRelleno[]
+}
+
+// ─── RELLENOS ────────────────────────────────────────────────────────────────
+
+model RecetaRelleno {
+  id        String @id @default(cuid())
+  rellenoId String
+  insumoId  String
+  cantidad  Float
+
+  relleno Insumo @relation("RecetaRellenoRelleno", fields: [rellenoId], references: [id], onDelete: Cascade)
+  insumo  Insumo @relation("RecetaRellenoInsumo",  fields: [insumoId],  references: [id])
+
+  @@unique([rellenoId, insumoId])
+}
+
+model ProduccionRelleno {
+  id        String   @id @default(cuid())
+  rellenoId String
+  cantidad  Float
+  fecha     DateTime @default(now())
+  notas     String   @default("") @db.VarChar(500)
+
+  relleno Insumo @relation(fields: [rellenoId], references: [id])
+
+  @@index([rellenoId, fecha])
 }
 
 // ─── RECETA ──────────────────────────────────────────────────────────────────

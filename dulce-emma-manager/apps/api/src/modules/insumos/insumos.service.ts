@@ -12,7 +12,7 @@ export class InsumosService {
   }
 
   create(dto: CreateInsumoDto) {
-    return this.prisma.insumo.create({ data: dto });
+    return this.prisma.insumo.create({ data: { ...dto, esRelleno: dto.esRelleno ?? false } });
   }
 
   update(id: string, dto: UpdateInsumoDto) {
@@ -22,6 +22,8 @@ export class InsumosService {
   async remove(id: string) {
     const recetas = await this.prisma.recetaLinea.count({ where: { insumoId: id } });
     if (recetas > 0) throw new BadRequestException('Insumo en uso en recetas');
+    const usadoEnRelleno = await this.prisma.recetaRelleno.count({ where: { insumoId: id } });
+    if (usadoEnRelleno > 0) throw new BadRequestException('Insumo en uso en recetas de rellenos');
     const compras = await this.prisma.compraInsumo.count({ where: { insumoId: id } });
     if (compras > 0) throw new BadRequestException('Insumo con historial de compras');
     await this.prisma.insumo.delete({ where: { id } });

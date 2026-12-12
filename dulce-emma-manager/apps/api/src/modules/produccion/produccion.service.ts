@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
-import { CreateProduccionDto } from './produccion.dto';
+import { CreateProduccionDto, ProducirRellenoDto } from './produccion.dto';
 
 @Injectable()
 export class ProduccionService {
@@ -10,6 +10,13 @@ export class ProduccionService {
     return this.prisma.produccion.findMany({
       orderBy: { fecha: 'desc' },
       include: { producto: { select: { nombre: true } } },
+    });
+  }
+
+  listRellenos() {
+    return this.prisma.produccionRelleno.findMany({
+      orderBy: { fecha: 'desc' },
+      include: { relleno: { select: { nombre: true, unidad: true } } },
     });
   }
 
@@ -60,6 +67,45 @@ export class ProduccionService {
         });
       }
       return produccion;
+    });
+  }
+
+  async createRelleno(dto: ProducirRellenoDto) {
+    const lineas = await this.prisma.recetaRelleno.findMany({
+      where: { rellenoId: dto.rellenoId },
+      include: { insumo: { select: { stockActual: true, costoUnitario: true } } },
+    });
+
+    const consumos = lineas.map((l) => ({
+      insumoId: l.insumoId,
+      consumo: l.cantidad * dto.cantidad,
+      costoUnitario: l.insumo.costoUnitario,
+      stockActual: l.insumo.stockActual,
+    }));
+
+    for (const c of consumos) {
+      if (c.stockActual < c.consumo) {
+        throw new BadRequestException(`Stock insuficiente para insumo ${c.insumoId}`);
+      }
+    }
+
+    const costoTotal = consumos.reduce((s, c) => s + c.costoUnitario * c.consumo, 0);
+    const costoUnitario = dto.cantidad > 0 ? Math.round(costoTotal / dto.cantidad) : 0;
+
+    return this.prisma.$transaction(async (tx) => {
+      for (const c of consumos) {
+        await tx.insumo.update({
+          where: { id: c.insumoId },
+          data: { stockActual: { decrement: c.consumo } },
+        });
+      }
+      await tx.insumo.update({
+        where: { id: dto.rellenoId },
+        data: { stockActual: { increment: dto.cantidad }, costoUnitario },
+      });
+      return tx.produccionRelleno.create({
+        data: { rellenoId: dto.rellenoId, cantidad: dto.cantidad, notas: dto.notas ?? '' },
+      });
     });
   }
 }

@@ -6,9 +6,13 @@ import type { ModuleId } from './main';
 type Producto = { id: string; nombre: string; categoria: string; precioBase: number };
 type RecetaLinea = { id: string; insumoId: string; cantidad: number; insumo: { nombre: string; unidad: string; costoUnitario: number } };
 type Produccion = { id: string; productoId: string; cantidad: number; costoTotal: number; costoUnitario: number; fecha: string; notas: string; producto?: { nombre: string } };
+type Relleno = { id: string; nombre: string; unidad: string; stockActual: number; costoUnitario: number; esRelleno: boolean };
+type RecetaRellenoLinea = { id: string; insumoId: string; cantidad: number; insumo: { nombre: string; unidad: string; costoUnitario: number } };
+type ProduccionRelleno = { id: string; rellenoId: string; cantidad: number; fecha: string; notas: string; relleno?: { nombre: string; unidad: string } };
 type User = { displayName: string };
 
 export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }: { user: User; onLogout: () => void; currentModule: ModuleId; onModuleChange: (m: ModuleId) => void }) {
+  const [tab, setTab] = useState<'productos' | 'rellenos'>('productos');
   const [productos, setProductos] = useState<Producto[]>([]);
   const [producciones, setProducciones] = useState<Produccion[]>([]);
   const [receta, setReceta] = useState<RecetaLinea[]>([]);
@@ -19,15 +23,35 @@ export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [syncMsg, setSyncMsg] = useState('');
+  // rellenos
+  const [rellenos, setRellenos] = useState<Relleno[]>([]);
+  const [produccionesRelleno, setProduccionesRelleno] = useState<ProduccionRelleno[]>([]);
+  const [recetaRelleno, setRecetaRelleno] = useState<RecetaRellenoLinea[]>([]);
+  const [rellenoId, setRellenoId] = useState('');
+  const [cantidadRelleno, setCantidadRelleno] = useState('');
+  const [notasRelleno, setNotasRelleno] = useState('');
+  const [errorRelleno, setErrorRelleno] = useState('');
 
   async function load() {
     try {
-      const [rp, rh] = await Promise.all([apiRequest('/productos'), apiRequest('/produccion')]);
-      if (!rp.ok || !rh.ok) throw new Error();
+      const [rp, rh, ri, rhr] = await Promise.all([apiRequest('/productos'), apiRequest('/produccion'), apiRequest('/insumos'), apiRequest('/produccion/relleno')]);
+      if (!rp.ok || !rh.ok || !ri.ok || !rhr.ok) throw new Error();
       setProductos(await rp.json());
       setProducciones(await rh.json());
+      const allInsumos: Relleno[] = await ri.json();
+      setRellenos(allInsumos.filter(i => i.esRelleno));
+      setProduccionesRelleno(await rhr.json());
       setError('');
     } catch { setError('No se pudo cargar datos. Verifica que el servidor esté activo.'); }
+  }
+
+  async function loadRecetaRelleno(rid: string) {
+    if (!rid) { setRecetaRelleno([]); return; }
+    try {
+      const r = await apiRequest(`/recetas/relleno/${rid}`);
+      if (!r.ok) throw new Error();
+      setRecetaRelleno(await r.json());
+    } catch { setRecetaRelleno([]); }
   }
 
   async function loadReceta(pid: string) {
@@ -43,6 +67,7 @@ export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }
 
   useEffect(() => { void load(); }, []);
   useEffect(() => { void loadReceta(productoId); }, [productoId]);
+  useEffect(() => { void loadRecetaRelleno(rellenoId); }, [rellenoId]);
 
   const cantNum = Math.max(1, Number(cantidad) || 1);
 
@@ -65,6 +90,16 @@ export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }
       if (!r.ok) { const d = await r.json().catch(() => ({})); const msg = (d as any).message; setError(Array.isArray(msg) ? msg.join(', ') : (msg ?? 'Error al registrar.')); return; }
       setProductoId(''); setCantidad('1'); setNotas(''); setReceta([]); setOverrides({}); await load();
     } catch { setError('No se pudo registrar la producción.'); }
+    finally { setBusy(false); }
+  }
+
+  async function registrarRelleno(e: FormEvent) {
+    e.preventDefault(); setBusy(true); setErrorRelleno('');
+    try {
+      const r = await apiRequest('/produccion/relleno', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rellenoId, cantidad: Number(cantidadRelleno), notas: notasRelleno }) });
+      if (!r.ok) { const d = await r.json().catch(() => ({})); const msg = (d as any).message; setErrorRelleno(Array.isArray(msg) ? msg.join(', ') : (msg ?? 'Error al registrar.')); return; }
+      setRellenoId(''); setCantidadRelleno(''); setNotasRelleno(''); setRecetaRelleno([]); await load();
+    } catch { setErrorRelleno('No se pudo registrar la producción.'); }
     finally { setBusy(false); }
   }
 
@@ -101,6 +136,74 @@ export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }
 
       {error && <p className="error">{error}</p>}
 
+      <div className="filters" style={{ marginBottom: 20 }}>
+        <button className={tab === 'productos' ? 'active' : ''} onClick={() => setTab('productos')}>Productos</button>
+        <button className={tab === 'rellenos' ? 'active' : ''} onClick={() => setTab('rellenos')}>Rellenos</button>
+      </div>
+
+      {tab === 'rellenos' && (
+        <div className="layout">
+          <form className="card form" onSubmit={registrarRelleno}>
+            <h3>Producir relleno</h3>
+            <label>Relleno
+              <select value={rellenoId} onChange={e => setRellenoId(e.target.value)} required>
+                <option value="">Selecciona…</option>
+                {rellenos.map(r => <option key={r.id} value={r.id}>{r.nombre} ({r.unidad})</option>)}
+              </select>
+            </label>
+            <label>Cantidad a producir<input type="number" min="0.001" step="any" value={cantidadRelleno} onChange={e => setCantidadRelleno(e.target.value)} required placeholder={`en ${rellenos.find(r => r.id === rellenoId)?.unidad ?? 'unidades'}`} /></label>
+            <label>Notas<textarea value={notasRelleno} onChange={e => setNotasRelleno(e.target.value)} maxLength={500} rows={2} /></label>
+
+            {recetaRelleno.length > 0 && (
+              <div style={{ margin: '14px 0 10px' }}>
+                <p className="eyebrow" style={{ marginBottom: 8 }}>INSUMOS A CONSUMIR</p>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                  <thead><tr style={{ color: '#a45c43' }}><th style={{ textAlign: 'left', paddingBottom: 6 }}>Insumo</th><th style={{ textAlign: 'right', paddingBottom: 6 }}>Cantidad</th><th style={{ textAlign: 'right', paddingBottom: 6 }}>Costo</th></tr></thead>
+                  <tbody>
+                    {recetaRelleno.map(l => {
+                      const cant = Number(cantidadRelleno) || 0;
+                      const consumo = l.cantidad * cant;
+                      return (
+                        <tr key={l.insumoId} style={{ borderTop: '1px solid #f0e8e0' }}>
+                          <td style={{ padding: '7px 0', color: '#302820' }}>{l.insumo.nombre}</td>
+                          <td style={{ textAlign: 'right', padding: '4px 0 4px 8px', color: '#302820' }}>{fmt(consumo)} {l.insumo.unidad}</td>
+                          <td style={{ textAlign: 'right', color: '#302820', paddingLeft: 10 }}>${fmt(l.insumo.costoUnitario * consumo)}</td>
+                        </tr>
+                      );
+                    })}
+                    <tr style={{ borderTop: '2px solid #e8d9cc', fontWeight: 700 }}>
+                      <td colSpan={2} style={{ padding: '8px 0', fontSize: 12 }}>Costo estimado</td>
+                      <td style={{ textAlign: 'right', color: '#a75940' }}>${fmt(recetaRelleno.reduce((s, l) => s + l.insumo.costoUnitario * l.cantidad * (Number(cantidadRelleno) || 0), 0))}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {recetaRelleno.length === 0 && rellenoId && <p style={{ fontSize: 12, color: '#85796d', margin: '10px 0' }}>Este relleno no tiene receta. Se incrementará el stock sin descontar insumos.</p>}
+            {errorRelleno && <p className="error">{errorRelleno}</p>}
+            <button className="primary" disabled={busy || !rellenoId || !cantidadRelleno}>Producir relleno <span>＋</span></button>
+          </form>
+
+          <section className="list">
+            <div className="list-head"><div><p className="eyebrow">HISTORIAL</p><h3>Rellenos producidos</h3></div></div>
+            {produccionesRelleno.length === 0 && <div className="empty"><span>🫙</span><b>Sin registros</b><p>Registra tu primera producción de relleno.</p></div>}
+            {produccionesRelleno.map(p => (
+              <article key={p.id} className="task">
+                <div className="task-copy">
+                  <b>{p.relleno?.nombre ?? p.rellenoId}</b>
+                  <div className="chips">
+                    <span>×{fmt(p.cantidad)} {p.relleno?.unidad ?? ''}</span>
+                    <span>{new Date(p.fecha).toLocaleDateString('es-CL', { timeZone: 'UTC' })}</span>
+                  </div>
+                  {p.notas && <p>{p.notas}</p>}
+                </div>
+              </article>
+            ))}
+          </section>
+        </div>
+      )}
+
+      {tab === 'productos' && (
       <div className="layout">
         <form className="card form" onSubmit={registrar}>
           <h3>Nueva producción</h3>
@@ -179,6 +282,7 @@ export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }
           ))}
         </section>
       </div>
+      )}
 
       <footer>Dulce Emma Manager <span>·</span> Tu espacio de trabajo compartido</footer>
     </main>

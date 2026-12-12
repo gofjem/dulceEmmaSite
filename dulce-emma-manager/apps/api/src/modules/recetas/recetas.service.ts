@@ -18,4 +18,18 @@ export class RecetasService {
       this.prisma.recetaLinea.createMany({ data: lineas.map((l) => ({ ...l, productoId })) }),
     ]);
   }
+
+  getByRellenoId(rellenoId: string) {
+    return this.prisma.recetaRelleno.findMany({
+      where: { rellenoId },
+      include: { insumo: { select: { nombre: true, unidad: true, costoUnitario: true } } },
+    });
+  }
+
+  replaceRelleno(rellenoId: string, lineas: { insumoId: string; cantidad: number }[]) {
+    return this.prisma.$transaction([
+      this.prisma.recetaRelleno.deleteMany({ where: { rellenoId } }),
+      this.prisma.recetaRelleno.createMany({ data: lineas.map((l) => ({ ...l, rellenoId })) }),
+    ]);
+  }
 }
