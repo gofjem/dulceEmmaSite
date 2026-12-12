@@ -6,6 +6,8 @@ export class CreateInsumoDto {
   @IsOptional() @IsNumber() @Min(0) stockMinimo?: number;
   @IsOptional() @IsInt() @Min(0) costoUnitario?: number;
   @IsOptional() esRelleno?: boolean;
+  @IsOptional() @IsString() @MaxLength(50) unidadCompra?: string;
+  @IsOptional() @IsNumber() @Min(0) cantPorUnidad?: number;
 }
 
 export class UpdateInsumoDto {
@@ -13,6 +15,8 @@ export class UpdateInsumoDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(20) unidad?: string;
   @IsOptional() @IsNumber() @Min(0) stockMinimo?: number;
   @IsOptional() @IsInt() @Min(0) costoUnitario?: number;
+  @IsOptional() @IsString() @MaxLength(50) unidadCompra?: string;
+  @IsOptional() @IsNumber() @Min(0) cantPorUnidad?: number;
 }
 
 export class CreateCompraDto {

@@ -3,7 +3,7 @@ import { apiRequest } from './notifications';
 import { ModuleNav } from './tasks-page';
 import type { ModuleId } from './main';
 
-type Insumo = { id: string; nombre: string; unidad: string; stockActual: number; stockMinimo: number; costoUnitario: number; stockBajo: boolean; esRelleno: boolean };
+type Insumo = { id: string; nombre: string; unidad: string; stockActual: number; stockMinimo: number; costoUnitario: number; stockBajo: boolean; esRelleno: boolean; unidadCompra: string; cantPorUnidad: number };
 type Compra = { id: string; insumoId: string; cantidad: number; precioTotal: number; proveedor: string; fecha: string };
 type Producto = { id: string; nombre: string };
 type LineaEdit = { insumoId: string; cantidad: string };
@@ -24,13 +24,13 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
   const [rendimientoEdit, setRendimientoEdit] = useState('1');
   const [recetaMsg, setRecetaMsg] = useState('');
   const [editId, setEditId] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState({ nombre: '', unidad: 'g', stockMinimo: '' });
+  const [editForm, setEditForm] = useState({ nombre: '', unidad: 'g', stockMinimo: '', unidadCompra: '', cantPorUnidad: '' });
   const [compraInsumoId, setCompraInsumoId] = useState('');
-  const [compraForm, setCompraForm] = useState({ cantidad: '', precioTotal: '', proveedor: '', fecha: '' });
+  const [compraForm, setCompraForm] = useState({ cantidad: '', numPaquetes: '', precioTotal: '', proveedor: '', fecha: '' });
   const [busy, setBusy] = useState(false);
   const [syncMsg, setSyncMsg] = useState('');
   const [showNew, setShowNew] = useState(false);
-  const [newForm, setNewForm] = useState({ nombre: '', unidad: 'g', stockMinimo: '', esRelleno: false });
+  const [newForm, setNewForm] = useState({ nombre: '', unidad: 'g', stockMinimo: '', esRelleno: false, unidadCompra: '', cantPorUnidad: '' });
 
   async function load() {
     try {
@@ -92,9 +92,9 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
   async function createInsumo(e: FormEvent) {
     e.preventDefault(); setBusy(true);
     try {
-      const r = await apiRequest('/insumos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre: newForm.nombre, unidad: newForm.unidad, stockMinimo: Number(newForm.stockMinimo) || 0, esRelleno: newForm.esRelleno }) });
+      const r = await apiRequest('/insumos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre: newForm.nombre, unidad: newForm.unidad, stockMinimo: Number(newForm.stockMinimo) || 0, esRelleno: newForm.esRelleno, unidadCompra: newForm.unidadCompra, cantPorUnidad: Number(newForm.cantPorUnidad) || 0 }) });
       if (!r.ok) throw new Error();
-      setShowNew(false); setNewForm({ nombre: '', unidad: 'g', stockMinimo: '', esRelleno: false }); await load();
+      setShowNew(false); setNewForm({ nombre: '', unidad: 'g', stockMinimo: '', esRelleno: false, unidadCompra: '', cantPorUnidad: '' }); await load();
     } catch { setError('No se pudo crear el insumo.'); }
     finally { setBusy(false); }
   }
@@ -102,7 +102,7 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
   async function saveEdit(e: FormEvent) {
     e.preventDefault(); if (!editId) return; setBusy(true);
     try {
-      const r = await apiRequest(`/insumos/${editId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre: editForm.nombre, unidad: editForm.unidad, stockMinimo: Number(editForm.stockMinimo) || 0 }) });
+      const r = await apiRequest(`/insumos/${editId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre: editForm.nombre, unidad: editForm.unidad, stockMinimo: Number(editForm.stockMinimo) || 0, unidadCompra: editForm.unidadCompra, cantPorUnidad: Number(editForm.cantPorUnidad) || 0 }) });
       if (!r.ok) throw new Error();
       setEditId(null); await load();
     } catch { setError('No se pudo actualizar el insumo.'); }
@@ -122,9 +122,14 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
   async function registrarCompra(e: FormEvent) {
     e.preventDefault(); if (!compraInsumoId) return; setBusy(true);
     try {
-      const r = await apiRequest('/compras', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ insumoId: compraInsumoId, cantidad: Number(compraForm.cantidad), precioTotal: Number(compraForm.precioTotal), proveedor: compraForm.proveedor, fecha: compraForm.fecha || undefined }) });
+      const ins = insumos.find(i => i.id === compraInsumoId);
+      const usaFormato = (ins?.cantPorUnidad ?? 0) > 0;
+      const cantidad = usaFormato
+        ? Number(compraForm.numPaquetes) * (ins?.cantPorUnidad ?? 1)
+        : Number(compraForm.cantidad);
+      const r = await apiRequest('/compras', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ insumoId: compraInsumoId, cantidad, precioTotal: Number(compraForm.precioTotal), proveedor: compraForm.proveedor, fecha: compraForm.fecha || undefined }) });
       if (!r.ok) throw new Error();
-      setCompraForm({ cantidad: '', precioTotal: '', proveedor: '', fecha: '' }); await load();
+      setCompraForm({ cantidad: '', numPaquetes: '', precioTotal: '', proveedor: '', fecha: '' }); await load();
     } catch { setError('No se pudo registrar la compra.'); }
     finally { setBusy(false); }
   }
@@ -181,8 +186,13 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
               <h3>Nuevo insumo</h3>
               <label>Nombre<input value={newForm.nombre} onChange={e => setNewForm(f => ({ ...f, nombre: e.target.value }))} required maxLength={200} /></label>
               <div className="row">
-                <label>Unidad<input value={newForm.unidad} onChange={e => setNewForm(f => ({ ...f, unidad: e.target.value }))} required maxLength={20} /></label>
+                <label>Unidad de stock<input value={newForm.unidad} onChange={e => setNewForm(f => ({ ...f, unidad: e.target.value }))} required maxLength={20} placeholder="g, ml, u…" /></label>
                 <label>Stock mínimo<input type="number" min="0" step="any" value={newForm.stockMinimo} onChange={e => setNewForm(f => ({ ...f, stockMinimo: e.target.value }))} /></label>
+              </div>
+              <p className="eyebrow" style={{ marginTop: 12 }}>FORMATO DE COMPRA (opcional)</p>
+              <div className="row">
+                <label>Unidad de compra<input value={newForm.unidadCompra} onChange={e => setNewForm(f => ({ ...f, unidadCompra: e.target.value }))} maxLength={50} placeholder="paquete, bolsa, caja…" /></label>
+                <label>{newForm.unidad || 'stock'} por unidad<input type="number" min="0" step="any" value={newForm.cantPorUnidad} onChange={e => setNewForm(f => ({ ...f, cantPorUnidad: e.target.value }))} placeholder="ej. 500" /></label>
               </div>
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
                 <input type="checkbox" checked={newForm.esRelleno} onChange={e => setNewForm(f => ({ ...f, esRelleno: e.target.checked }))} />
@@ -212,7 +222,7 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
                       <span>Costo: ${fmt(ins.costoUnitario)}/{ins.unidad}</span>
                     </div>
                   </div>
-                  <button className="secondary" style={{ marginRight: 6 }} onClick={() => { setEditId(ins.id); setEditForm({ nombre: ins.nombre, unidad: ins.unidad, stockMinimo: String(ins.stockMinimo) }); }}>Editar</button>
+                  <button className="secondary" style={{ marginRight: 6 }} onClick={() => { setEditId(ins.id); setEditForm({ nombre: ins.nombre, unidad: ins.unidad, stockMinimo: String(ins.stockMinimo), unidadCompra: ins.unidadCompra, cantPorUnidad: ins.cantPorUnidad > 0 ? String(ins.cantPorUnidad) : '' }); }}>Editar</button>
                   <button className="delete" onClick={() => void deleteInsumo(ins.id)}>×</button>
                 </>
               )}
@@ -223,12 +233,21 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
           {baseInsumos.map(ins => (
             <article key={ins.id} className="task" style={{ alignItems: 'center' }}>
               {editId === ins.id ? (
-                <form style={{ flex: 1, display: 'flex', flexWrap: 'wrap', gap: 8 }} onSubmit={saveEdit}>
-                  <input style={{ flex: '1 1 140px', padding: '7px 10px', border: '1px solid #e9dfd6', borderRadius: 7, font: '13px DM Sans,sans-serif' }} value={editForm.nombre} onChange={e => setEditForm(f => ({ ...f, nombre: e.target.value }))} required />
-                  <input style={{ width: 60, padding: '7px 10px', border: '1px solid #e9dfd6', borderRadius: 7, font: '13px DM Sans,sans-serif' }} value={editForm.unidad} onChange={e => setEditForm(f => ({ ...f, unidad: e.target.value }))} />
-                  <input type="number" style={{ width: 90, padding: '7px 10px', border: '1px solid #e9dfd6', borderRadius: 7, font: '13px DM Sans,sans-serif' }} placeholder="Mín" value={editForm.stockMinimo} onChange={e => setEditForm(f => ({ ...f, stockMinimo: e.target.value }))} />
-                  <button className="secondary" type="submit" disabled={busy}>Guardar</button>
-                  <button className="text-button" type="button" onClick={() => setEditId(null)}>Cancelar</button>
+                <form className="card form" style={{ flex: 1, margin: 0 }} onSubmit={saveEdit}>
+                  <div className="row">
+                    <label>Nombre<input value={editForm.nombre} onChange={e => setEditForm(f => ({ ...f, nombre: e.target.value }))} required /></label>
+                    <label>Unidad<input value={editForm.unidad} onChange={e => setEditForm(f => ({ ...f, unidad: e.target.value }))} required /></label>
+                    <label>Stock mín.<input type="number" min="0" step="any" value={editForm.stockMinimo} onChange={e => setEditForm(f => ({ ...f, stockMinimo: e.target.value }))} /></label>
+                  </div>
+                  <p className="eyebrow" style={{ marginTop: 10 }}>FORMATO DE COMPRA</p>
+                  <div className="row">
+                    <label>Unidad de compra<input value={editForm.unidadCompra} onChange={e => setEditForm(f => ({ ...f, unidadCompra: e.target.value }))} placeholder="paquete, bolsa…" maxLength={50} /></label>
+                    <label>{editForm.unidad || 'stock'} por unidad<input type="number" min="0" step="any" value={editForm.cantPorUnidad} onChange={e => setEditForm(f => ({ ...f, cantPorUnidad: e.target.value }))} placeholder="ej. 500" /></label>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                    <button className="secondary" type="submit" disabled={busy}>Guardar</button>
+                    <button className="text-button" type="button" onClick={() => setEditId(null)}>Cancelar</button>
+                  </div>
                 </form>
               ) : (
                 <>
@@ -238,9 +257,10 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
                       <span className={ins.stockBajo ? 'urgent' : ''}>{fmt(ins.stockActual)} {ins.unidad} {ins.stockBajo ? '⚠ bajo' : ''}</span>
                       <span>Mín: {fmt(ins.stockMinimo)} {ins.unidad}</span>
                       <span>Costo: ${fmt(ins.costoUnitario)}/{ins.unidad}</span>
+                      {ins.cantPorUnidad > 0 && <span>{fmt(ins.cantPorUnidad)}{ins.unidad}/{ins.unidadCompra || 'unidad'}</span>}
                     </div>
                   </div>
-                  <button className="secondary" style={{ marginRight: 6 }} onClick={() => { setEditId(ins.id); setEditForm({ nombre: ins.nombre, unidad: ins.unidad, stockMinimo: String(ins.stockMinimo) }); }}>Editar</button>
+                  <button className="secondary" style={{ marginRight: 6 }} onClick={() => { setEditId(ins.id); setEditForm({ nombre: ins.nombre, unidad: ins.unidad, stockMinimo: String(ins.stockMinimo), unidadCompra: ins.unidadCompra, cantPorUnidad: ins.cantPorUnidad > 0 ? String(ins.cantPorUnidad) : '' }); }}>Editar</button>
                   <button className="delete" onClick={() => void deleteInsumo(ins.id)}>×</button>
                 </>
               )}
@@ -254,15 +274,27 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
           <form className="card form" onSubmit={registrarCompra}>
             <h3>Registrar compra</h3>
             <label>Insumo
-              <select value={compraInsumoId} onChange={e => setCompraInsumoId(e.target.value)} required>
+              <select value={compraInsumoId} onChange={e => { setCompraInsumoId(e.target.value); setCompraForm(f => ({ ...f, cantidad: '', numPaquetes: '' })); }} required>
                 <option value="">Selecciona…</option>
                 {insumos.map(i => <option key={i.id} value={i.id}>{i.nombre} ({i.unidad})</option>)}
               </select>
             </label>
-            <div className="row">
-              <label>Cantidad<input type="number" min="0.001" step="any" value={compraForm.cantidad} onChange={e => setCompraForm(f => ({ ...f, cantidad: e.target.value }))} required /></label>
-              <label>Precio total ($)<input type="number" min="1" step="1" value={compraForm.precioTotal} onChange={e => setCompraForm(f => ({ ...f, precioTotal: e.target.value }))} required /></label>
-            </div>
+            {(() => {
+              const ins = insumos.find(i => i.id === compraInsumoId);
+              const usaFormato = (ins?.cantPorUnidad ?? 0) > 0;
+              return usaFormato ? (
+                <div>
+                  <label>
+                    Nº de {ins?.unidadCompra || 'unidades'}
+                    <input type="number" min="1" step="1" value={compraForm.numPaquetes} onChange={e => setCompraForm(f => ({ ...f, numPaquetes: e.target.value }))} required />
+                  </label>
+                  {compraForm.numPaquetes && <p style={{ fontSize: 12, color: '#a75940', margin: '2px 0 8px' }}>= {fmt(Number(compraForm.numPaquetes) * (ins?.cantPorUnidad ?? 1))} {ins?.unidad}</p>}
+                </div>
+              ) : (
+                <label>Cantidad ({ins?.unidad ?? 'unidades'})<input type="number" min="0.001" step="any" value={compraForm.cantidad} onChange={e => setCompraForm(f => ({ ...f, cantidad: e.target.value }))} required /></label>
+              );
+            })()}
+            <label>Precio total ($)<input type="number" min="1" step="1" value={compraForm.precioTotal} onChange={e => setCompraForm(f => ({ ...f, precioTotal: e.target.value }))} required /></label>
             <label>Proveedor<input value={compraForm.proveedor} onChange={e => setCompraForm(f => ({ ...f, proveedor: e.target.value }))} maxLength={200} /></label>
             <label>Fecha<input type="date" value={compraForm.fecha} onChange={e => setCompraForm(f => ({ ...f, fecha: e.target.value }))} /></label>
             <button className="primary" disabled={busy || !compraInsumoId}>Registrar compra <span>＋</span></button>
