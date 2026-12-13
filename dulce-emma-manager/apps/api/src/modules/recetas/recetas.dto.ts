@@ -11,8 +11,7 @@ export class ReplaceRecetaDto {
   @ValidateNested({ each: true })
   @Type(() => RecetaLineaInputDto)
   lineas!: RecetaLineaInputDto[];
-}
-
-export class ReplaceRecetaRellenoDto extends ReplaceRecetaDto {
   @IsOptional() @IsNumber() @Min(0.001) rendimiento?: number;
 }
+
+export class ReplaceRecetaRellenoDto extends ReplaceRecetaDto {}

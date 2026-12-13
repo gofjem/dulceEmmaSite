@@ -5,17 +5,22 @@ import { PrismaService } from '../prisma.service';
 export class RecetasService {
   constructor(private readonly prisma: PrismaService) {}
 
-  getByProductoId(productoId: string) {
-    return this.prisma.recetaLinea.findMany({
-      where: { productoId },
-      include: { insumo: { select: { nombre: true, unidad: true, costoUnitario: true } } },
-    });
+  async getByProductoId(productoId: string) {
+    const [lineas, producto] = await Promise.all([
+      this.prisma.recetaLinea.findMany({
+        where: { productoId },
+        include: { insumo: { select: { nombre: true, unidad: true, costoUnitario: true } } },
+      }),
+      this.prisma.producto.findUnique({ where: { id: productoId }, select: { rendimiento: true } }),
+    ]);
+    return { lineas, rendimiento: producto?.rendimiento ?? 1 };
   }
 
-  replace(productoId: string, lineas: { insumoId: string; cantidad: number }[]) {
+  replace(productoId: string, lineas: { insumoId: string; cantidad: number }[], rendimiento?: number) {
     return this.prisma.$transaction([
       this.prisma.recetaLinea.deleteMany({ where: { productoId } }),
       this.prisma.recetaLinea.createMany({ data: lineas.map((l) => ({ ...l, productoId })) }),
+      ...(rendimiento != null ? [this.prisma.producto.update({ where: { id: productoId }, data: { rendimiento } })] : []),
     ]);
   }
 

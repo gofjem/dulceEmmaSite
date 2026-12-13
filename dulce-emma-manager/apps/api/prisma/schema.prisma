@@ -97,6 +97,7 @@ model Producto {
   nombre       String   @db.VarChar(200)
   categoria    String   @db.VarChar(100)
   precioBase   Int
+  rendimiento  Float    @default(1)
   activo       Boolean  @default(true)
   syncedAt     DateTime @default(now())
 

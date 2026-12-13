@@ -16,6 +16,7 @@ export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }
   const [productos, setProductos] = useState<Producto[]>([]);
   const [producciones, setProducciones] = useState<Produccion[]>([]);
   const [receta, setReceta] = useState<RecetaLinea[]>([]);
+  const [rendimientoProducto, setRendimientoProducto] = useState(1);
   const [productoId, setProductoId] = useState('');
   const [cantidad, setCantidad] = useState('1');
   const [notas, setNotas] = useState('');
@@ -58,14 +59,15 @@ export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }
   }
 
   async function loadReceta(pid: string) {
-    if (!pid) { setReceta([]); setOverrides({}); return; }
+    if (!pid) { setReceta([]); setOverrides({}); setRendimientoProducto(1); return; }
     try {
       const r = await apiRequest(`/recetas/${pid}`);
       if (!r.ok) throw new Error();
-      const lineas: RecetaLinea[] = await r.json();
-      setReceta(lineas);
+      const data: { lineas: RecetaLinea[]; rendimiento: number } = await r.json();
+      setReceta(data.lineas);
+      setRendimientoProducto(data.rendimiento);
       setOverrides({});
-    } catch { setReceta([]); }
+    } catch { setReceta([]); setRendimientoProducto(1); }
   }
 
   useEffect(() => { void load(); }, []);
@@ -73,10 +75,11 @@ export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }
   useEffect(() => { void loadRecetaRelleno(rellenoId); }, [rellenoId]);
 
   const cantNum = Math.max(1, Number(cantidad) || 1);
+  const tandasProducto = rendimientoProducto > 0 ? cantNum / rendimientoProducto : 1;
 
   function effectiveCantidad(linea: RecetaLinea): number {
     const ov = overrides[linea.insumoId];
-    return ov !== undefined ? (Number(ov) || 0) : linea.cantidad * cantNum;
+    return ov !== undefined ? (Number(ov) || 0) : linea.cantidad * tandasProducto;
   }
 
   const costoEstimado = receta.reduce((s, l) => s + l.insumo.costoUnitario * effectiveCantidad(l), 0);
@@ -233,8 +236,12 @@ export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }
 
           {receta.length > 0 && (
             <div style={{ margin: '14px 0 10px' }}>
-              <p className="eyebrow" style={{ marginBottom: 8 }}>INSUMOS A CONSUMIR</p>
-              <p style={{ fontSize: 11, color: '#85796d', margin: '0 0 10px' }}>Ajusta las cantidades si esta producción difiere de la receta.</p>
+              <p className="eyebrow" style={{ marginBottom: 4 }}>INSUMOS A CONSUMIR</p>
+              <p style={{ fontSize: 11, color: '#85796d', margin: '0 0 10px' }}>
+                Receta rinde {rendimientoProducto} unidades por tanda
+                {cantNum > 0 && <> · <b style={{ color: '#a75940' }}>{tandasProducto % 1 === 0 ? tandasProducto : tandasProducto.toFixed(2)} tanda{tandasProducto !== 1 ? 's' : ''}</b></>}
+                {' · '}Ajusta cantidades si difiere.
+              </p>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                 <thead><tr style={{ color: '#a45c43' }}><th style={{ textAlign: 'left', paddingBottom: 6 }}>Insumo</th><th style={{ textAlign: 'right', paddingBottom: 6 }}>Cantidad</th><th style={{ textAlign: 'right', paddingBottom: 6 }}>Costo</th></tr></thead>
                 <tbody>
@@ -248,7 +255,7 @@ export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }
                         <td style={{ textAlign: 'right', padding: '4px 0 4px 8px' }}>
                           <input
                             type="number" min="0" step="any"
-                            value={overrides[l.insumoId] ?? String(l.cantidad * cantNum)}
+                            value={overrides[l.insumoId] ?? String(+(l.cantidad * tandasProducto).toFixed(4))}
                             style={{ width: 72, padding: '5px 7px', border: `1px solid ${isOverridden ? '#a75940' : '#e9dfd6'}`, borderRadius: 6, font: '12px DM Sans,sans-serif', textAlign: 'right' }}
                             onChange={e => setOverrides(ov => ({ ...ov, [l.insumoId]: e.target.value }))}
                           />

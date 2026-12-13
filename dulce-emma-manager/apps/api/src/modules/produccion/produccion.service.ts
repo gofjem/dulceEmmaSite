@@ -21,20 +21,23 @@ export class ProduccionService {
   }
 
   async create(dto: CreateProduccionDto) {
-    const lineas = await this.prisma.recetaLinea.findMany({
-      where: { productoId: dto.productoId },
-      include: { insumo: { select: { stockActual: true, costoUnitario: true } } },
-    });
+    const [lineas, producto] = await Promise.all([
+      this.prisma.recetaLinea.findMany({
+        where: { productoId: dto.productoId },
+        include: { insumo: { select: { stockActual: true, costoUnitario: true } } },
+      }),
+      this.prisma.producto.findUnique({ where: { id: dto.productoId }, select: { rendimiento: true } }),
+    ]);
+    const rendimiento = producto?.rendimiento ?? 1;
 
-    // Build a map of overrides for quick lookup
     const overrideMap = new Map<string, number>(
       (dto.insumoOverrides ?? []).map((o) => [o.insumoId, o.cantidadUsada]),
     );
 
-    // Determine effective consumption per line (override or recipe × cantidad)
+    // Scale recipe by cantidad/rendimiento; overrides bypass scaling
     const consumos = lineas.map((l) => ({
       insumoId: l.insumoId,
-      consumo: overrideMap.has(l.insumoId) ? overrideMap.get(l.insumoId)! : l.cantidad * dto.cantidad,
+      consumo: overrideMap.has(l.insumoId) ? overrideMap.get(l.insumoId)! : l.cantidad * (dto.cantidad / rendimiento),
       costoUnitario: l.insumo.costoUnitario,
       stockActual: l.insumo.stockActual,
     }));

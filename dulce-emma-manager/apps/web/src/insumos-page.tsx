@@ -18,6 +18,7 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
   const [recetaTipo, setRecetaTipo] = useState<'producto' | 'relleno'>('producto');
   const [recetaProductoId, setRecetaProductoId] = useState('');
   const [recetaLineas, setRecetaLineas] = useState<LineaEdit[]>([]);
+  const [rendimientoProductoEdit, setRendimientoProductoEdit] = useState('1');
   const [recetaRellenoId, setRecetaRellenoId] = useState('');
   const [recetaRellenoLineas, setRecetaRellenoLineas] = useState<LineaEdit[]>([]);
   const [recetaRellenoMsg, setRecetaRellenoMsg] = useState('');
@@ -45,13 +46,14 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
   useEffect(() => { void load(); }, []);
 
   async function loadReceta(pid: string) {
-    if (!pid) { setRecetaLineas([]); return; }
+    if (!pid) { setRecetaLineas([]); setRendimientoProductoEdit('1'); return; }
     try {
       const r = await apiRequest(`/recetas/${pid}`);
-      if (!r.ok) { setRecetaLineas([]); return; }
-      const lineas: { insumoId: string; cantidad: number }[] = await r.json();
-      setRecetaLineas(lineas.map(l => ({ insumoId: l.insumoId, cantidad: String(l.cantidad) })));
-    } catch { setRecetaLineas([]); }
+      if (!r.ok) { setRecetaLineas([]); setRendimientoProductoEdit('1'); return; }
+      const data: { lineas: { insumoId: string; cantidad: number }[]; rendimiento: number } = await r.json();
+      setRecetaLineas(data.lineas.map(l => ({ insumoId: l.insumoId, cantidad: String(l.cantidad) })));
+      setRendimientoProductoEdit(String(data.rendimiento));
+    } catch { setRecetaLineas([]); setRendimientoProductoEdit('1'); }
   }
 
   async function saveReceta(e: FormEvent) {
@@ -59,7 +61,7 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
     setBusy(true); setRecetaMsg('');
     try {
       const lineas = recetaLineas.filter(l => l.insumoId && Number(l.cantidad) > 0).map(l => ({ insumoId: l.insumoId, cantidad: Number(l.cantidad) }));
-      const r = await apiRequest(`/recetas/${recetaProductoId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lineas }) });
+      const r = await apiRequest(`/recetas/${recetaProductoId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lineas, rendimiento: Number(rendimientoProductoEdit) || 1 }) });
       if (!r.ok) { const d = await r.json().catch(() => ({})); setRecetaMsg((d as any).message ?? 'Error al guardar.'); return; }
       setRecetaMsg('Receta guardada.');
     } catch { setRecetaMsg('Error al guardar.'); }
@@ -386,7 +388,11 @@ export function InsumosPage({ user, onLogout, currentModule, onModuleChange }: {
 
             {recetaProductoId && (
               <>
-                <p className="eyebrow" style={{ marginTop: 16 }}>INGREDIENTES</p>
+                <label style={{ marginTop: 12 }}>
+                  Rinde (unidades por tanda)
+                  <input type="number" min="0.001" step="any" value={rendimientoProductoEdit} onChange={e => setRendimientoProductoEdit(e.target.value)} required />
+                </label>
+                <p className="eyebrow" style={{ marginTop: 16 }}>INGREDIENTES DE UNA TANDA</p>
                 {recetaLineas.map((linea, i) => (
                   <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
                     <select style={{ flex: 1, padding: '7px 10px', border: '1px solid #e9dfd6', borderRadius: 7, font: '13px DM Sans,sans-serif' }}
