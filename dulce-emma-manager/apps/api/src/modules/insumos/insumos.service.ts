@@ -41,11 +41,14 @@ export class InsumosService {
           ...(dto.fecha ? { fecha: new Date(dto.fecha) } : {}),
         },
       });
+      const insumo = await tx.insumo.findUnique({ where: { id: dto.insumoId }, select: { stockActual: true, costoUnitario: true } });
+      const totalStock = (insumo?.stockActual ?? 0) + dto.cantidad;
+      const totalValor = (insumo?.stockActual ?? 0) * (insumo?.costoUnitario ?? 0) + dto.precioTotal;
       await tx.insumo.update({
         where: { id: dto.insumoId },
         data: {
           stockActual: { increment: dto.cantidad },
-          costoUnitario: Math.round(dto.precioTotal / dto.cantidad),
+          costoUnitario: Math.round(totalValor / totalStock),
         },
       });
       return compra;
