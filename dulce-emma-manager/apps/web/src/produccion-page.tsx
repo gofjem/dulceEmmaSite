@@ -3,7 +3,7 @@ import { apiRequest } from './notifications';
 import { ModuleNav } from './tasks-page';
 import type { ModuleId } from './main';
 
-type Producto = { id: string; nombre: string; categoria: string; precioBase: number };
+type Producto = { id: string; nombre: string; categoria: string; precioBase: number; stockActual: number };
 type RecetaLinea = { id: string; insumoId: string; cantidad: number; insumo: { nombre: string; unidad: string; costoUnitario: number } };
 type Produccion = { id: string; productoId: string; cantidad: number; costoTotal: number; costoUnitario: number; fecha: string; notas: string; producto?: { nombre: string } };
 type Relleno = { id: string; nombre: string; unidad: string; stockActual: number; costoUnitario: number; esRelleno: boolean };
@@ -24,6 +24,8 @@ export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [syncMsg, setSyncMsg] = useState('');
+  const [stockEdit, setStockEdit] = useState<string | null>(null);
+  const [stockVal, setStockVal] = useState('');
   // rellenos
   const [rellenos, setRellenos] = useState<Relleno[]>([]);
   const [produccionesRelleno, setProduccionesRelleno] = useState<ProduccionRelleno[]>([]);
@@ -231,6 +233,26 @@ export function ProduccionPage({ user, onLogout, currentModule, onModuleChange }
               {productos.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
             </select>
           </label>
+          {productoId && (() => {
+            const p = productos.find(x => x.id === productoId);
+            if (!p) return null;
+            return stockEdit === productoId ? (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '4px 0 8px' }}>
+                <input type="number" min="0" step="any" value={stockVal} onChange={e => setStockVal(e.target.value)} style={{ flex: 1 }} autoFocus />
+                <button type="button" className="primary" style={{ padding: '6px 14px' }} disabled={busy} onClick={async () => {
+                  setBusy(true);
+                  await apiRequest(`/productos/${productoId}/stock`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stock: Number(stockVal) }) });
+                  await load(); setStockEdit(null); setBusy(false);
+                }}>Guardar</button>
+                <button type="button" style={{ padding: '6px 10px' }} onClick={() => setStockEdit(null)}>✕</button>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, color: '#85796d', margin: '4px 0 8px' }}>
+                <span>Stock actual: <b style={{ color: '#a45c43' }}>{fmt(p.stockActual)} ud</b></span>
+                <button type="button" style={{ fontSize: 11, padding: '3px 10px' }} onClick={() => { setStockVal(String(p.stockActual)); setStockEdit(productoId); }}>Ajustar</button>
+              </div>
+            );
+          })()}
           <label>Cantidad a producir<input type="number" min="1" step="1" value={cantidad} onChange={e => setCantidad(e.target.value)} required /></label>
           <label>Notas<textarea value={notas} onChange={e => setNotas(e.target.value)} maxLength={500} rows={2} /></label>
 

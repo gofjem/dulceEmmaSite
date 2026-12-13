@@ -9,6 +9,10 @@ export class ProductosService {
     return this.prisma.producto.findMany({ orderBy: { nombre: 'asc' } });
   }
 
+  patchStock(id: string, stock: number) {
+    return this.prisma.producto.update({ where: { id }, data: { stockActual: stock } });
+  }
+
   async sync() {
     const url = `${process.env.SUPABASE_URL}/rest/v1/productos?select=id,nombre,categoria,precio,variaciones,activo`;
     const headers = {
