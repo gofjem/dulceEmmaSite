@@ -54,11 +54,27 @@ export class VentasService {
       console.warn('VentasService.sync: recibidas 1000 filas (posible truncación). Implementar paginación si el negocio crece.');
     }
 
-    const existing = await this.prisma.venta.findMany({
-      where: { supabasePedidoId: { not: null } },
-      select: { supabasePedidoId: true },
-    });
+    const [existing, productos] = await Promise.all([
+      this.prisma.venta.findMany({ where: { supabasePedidoId: { not: null } }, select: { supabasePedidoId: true } }),
+      this.prisma.producto.findMany({ select: { id: true, nombre: true } }),
+    ]);
     const existingIds = new Set(existing.map((v) => v.supabasePedidoId));
+    const nombreToId = new Map(productos.map((p) => [p.nombre.toLowerCase(), p.id]));
+
+    // Collect matched product IDs to fetch latest production costs in bulk
+    const matchedIds = new Set<string>();
+    for (const pedido of pedidos) {
+      if (existingIds.has(String(pedido.id))) continue;
+      for (const item of (pedido.productos ?? [])) {
+        const pid = nombreToId.get(String(item.nombre ?? '').toLowerCase());
+        if (pid) matchedIds.add(pid);
+      }
+    }
+    const costoMap = new Map<string, number>();
+    await Promise.all([...matchedIds].map(async (pid) => {
+      const p = await this.prisma.produccion.findFirst({ where: { productoId: pid }, orderBy: { fecha: 'desc' }, select: { costoUnitario: true } });
+      if (p) costoMap.set(pid, p.costoUnitario);
+    }));
 
     let synced = 0;
     let skipped = 0;
@@ -67,13 +83,16 @@ export class VentasService {
       if (existingIds.has(String(pedido.id))) { skipped++; continue; }
 
       const items: any[] = pedido.productos ?? [];
-      const lineas = items.map((item: any) => ({
-        nombreProducto: String(item.nombre ?? ''),
-        cantidad: Math.max(1, Number(item.cantidad) || 1),
-        precioUnitario: Number(item.precioUnitario) || 0,
-        costoUnitario: 0,
-        productoId: null as string | null,
-      }));
+      const lineas = items.map((item: any) => {
+        const productoId = nombreToId.get(String(item.nombre ?? '').toLowerCase()) ?? null;
+        return {
+          nombreProducto: String(item.nombre ?? ''),
+          cantidad: Math.max(1, Number(item.cantidad) || 1),
+          precioUnitario: Number(item.precioUnitario) || 0,
+          costoUnitario: productoId ? (costoMap.get(productoId) ?? 0) : 0,
+          productoId,
+        };
+      });
 
       await this.prisma.venta.create({
         data: {
